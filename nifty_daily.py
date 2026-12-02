@@ -25,7 +25,9 @@ complete folder. --keep-zero-volume / --no-keep-zero-volume (default KEEP_ZERO_V
 config.py) keeps or skips contracts whose Kite candles all have volume 0 (Kite can report a single trade
 that way). --trim-to-bhav / --no-trim-to-bhav (default TRIM_TO_BHAV in .env, else config.py, ON) downloads only
 the contracts in the day's NSE/BSE bhavcopy, traded or not; while it is not published (or can't be fetched in 30 s)
-the full list is used and the run says why. --refetch-no-trade requests every contract of a saved day that has no file again with the
+the full list is used and the run says why. --require-bhav / --no-require-bhav (default WAIT_FOR_BHAV in .env, else
+config.py, ON) refuses to start today's day (and yesterday's before 09:00 IST) until NSE/BSE has published its F&O
+bhavcopy, before any Kite / Dhan call (exit 1, "Not started: ..."). --refetch-no-trade requests every contract of a saved day that has no file again with the
 setting ON, then checks the day against its saved bhavcopy again. Reads KITE_API_KEY and KITE_ACCESS_TOKEN from .env
 (sign in on the dashboard first); --source dhan reads DHAN_ACCESS_TOKEN (connect on the Dhan tab) and needs an
 active Dhan Data API plan. Every mode works on both sources.
@@ -34,7 +36,7 @@ invalid, 3 date outside the allowed window."""
 import argparse
 import os
 import sys
-from datetime import date
+from datetime import date, timedelta
 
 from kiteconnect import exceptions as kex
 
@@ -42,13 +44,13 @@ from backfill.bhav_export import relabel
 from backfill.dhan_api import MAX_SPEED as DHAN_MAX_SPEED
 from backfill.dhan_api import DhanClient, data_plan_error, token_ok
 from backfill.fno import (BROKER, FOLDERS, INSPECT_COLUMNS, UNDERLYINGS, DayFolderError, LockBusy, acquire_lock,
-                          day_dir, inspect_contracts, job_fields, missing_in_kite, refetch_no_trade, run_daily,
-                          run_missing, store_mismatch, table)
+                          bhav_gate, day_dir, inspect_contracts, job_fields, missing_in_kite, refetch_no_trade, today_ist,
+                          run_daily, run_missing, store_mismatch, table)
 from backfill.fno_rename import rename_day_folders, update_day_counts
 from backfill.job import job_begin
 from backfill.storage import check_folder
 from config import (VARIANTS, default_fno_folder, derive_without, fno_raw_dir, keep_zero_volume, load_env,
-                    split_stores_on, trim_to_bhav, weekly_expiry_weekday)
+                    split_stores_on, trim_to_bhav, wait_for_bhav, weekly_expiry_weekday)
 
 EXIT = {"finished": 0, "holiday": 0, "auth_failed": 2, "outside_window": 3}
 
@@ -91,6 +93,9 @@ def main(argv=None):
     p.add_argument("--trim-to-bhav", action=argparse.BooleanOptionalAction, default=None,
                    help="download only the contracts in the day's NSE/BSE bhavcopy, full list while it is not published "
                         "(default from .env TRIM_TO_BHAV / config.py)")
+    p.add_argument("--require-bhav", action=argparse.BooleanOptionalAction, default=None,
+                   help="refuse to start today's day (and yesterday's before 09:00 IST) until NSE/BSE has published its "
+                        "F&O bhavcopy; asked before any Kite / Dhan call (default from .env WAIT_FOR_BHAV / config.py, ON)")
     args = p.parse_args(argv)
     if args.rename_folders or args.update_day_count:
         if args.apply and not args.rename_folders:
@@ -120,6 +125,7 @@ def main(argv=None):
             p.error("--refetch-no-trade keeps zero-volume contracts; drop --no-keep-zero-volume")
         keep_zero = True
     trim = trim_to_bhav() if args.trim_to_bhav is None else args.trim_to_bhav
+    wait = wait_for_bhav() if args.require_bhav is None else args.require_bhav
     env = load_env()
     folder, err = check_folder(args.folder or default_fno_folder(args.source, keep_zero, env))
     if not err:
@@ -133,6 +139,14 @@ def main(argv=None):
         if derive_without() if args.derive_without is None else args.derive_without:
             derive_to = fno_raw_dir(args.source, "without", env)
 
+    if wait:   # before sign_in: a refusal makes no Kite / Dhan call and writes nothing
+        today = today_ist()
+        days = [run_date] if run_date else [today, today - timedelta(days=1)]   # --missing: only these can be asked
+        err = bhav_gate(days, args.underlying, folder, args.source)
+        if err:
+            print(err, file=sys.stderr)
+            return 1
+
     api_key, token, extra, code = sign_in(args.source)
     if code:
         return code
@@ -145,7 +159,7 @@ def main(argv=None):
     weekday = weekly_expiry_weekday(args.underlying)
     try:
         job_begin(**job_fields(args.underlying, run_date, folder, args.speed, keep_zero, args.source,
-                               trim_to_bhav=trim, derive=bool(derive_to)))
+                               trim_to_bhav=trim, derive=bool(derive_to), wait_bhav=wait))
         if args.missing:
             status = run_missing(api_key, token, folder, args.speed, args.underlying, weekday=weekday,
                                  keep_zero=keep_zero, trim_to_bhav=trim, derive_to=derive_to, **extra)

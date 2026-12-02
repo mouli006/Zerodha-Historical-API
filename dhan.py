@@ -17,7 +17,7 @@ from backfill.dhan_api import MAX_SPEED, DhanClient, DhanError, data_plan_error,
 from backfill.job import JOB_LOCK, job_begin, refusal_text, slot, start_worker, stop_event
 from backfill.storage import check_folder
 from config import (DEFAULT_DATA_DIR, FNO_RAW_KEYS, VARIANTS, data_dir, derive_without, dhan_credentials, fno_target,
-                    keep_zero_volume, load_env, save_env, store_base, trim_to_bhav, weekly_expiry_weekday)
+                    keep_zero_volume, load_env, save_env, store_base, trim_to_bhav, wait_for_bhav, weekly_expiry_weekday)
 
 bp = Blueprint("dhan", __name__)
 
@@ -132,7 +132,7 @@ def dashboard():
     fno_info = {"underlying": "NIFTY", "exchange": fno.exchange_of("NIFTY", SOURCE),
                 "underlyings": underlyings, "ready_at": fno.READY_AT.strftime("%H:%M"),
                 "today": fno.today_ist().isoformat(), "keep_zero_volume": keep_zero_volume(),
-                "trim_to_bhav": trim_to_bhav(), "base": raw or "", "variants": VARIANTS,
+                "trim_to_bhav": trim_to_bhav(), "wait_for_bhav": wait_for_bhav(), "base": raw or "", "variants": VARIANTS,
                 "derive_without": derive_without() if raw else False}
     user = {"user_id": st["client_id"], "user_name": "", "email": "", "broker": "DHAN", "login_time": ""}
     return render_template("success.html", mode="dhan", broker=broker_info(), user=user, form=form, index_choices=[],
@@ -191,7 +191,8 @@ def fno_start():
     """Dhan F&O run for one picked date, a picked range (date_from/date_to), or for every missing
     date (missing=1), or a re-request of every contract of a saved date without a file (refetch=1,
     needs keep_zero=1): the same jobs as the Kite card. keep_zero=1 keeps contracts whose candles all
-    have volume 0; trim_bhav=1|0 downloads only the contracts in the day's bhavcopy (absent: the setting)."""
+    have volume 0; trim_bhav=1|0 downloads only the contracts in the day's bhavcopy (absent: the setting);
+    wait_bhav=1|0 refuses the start until BSE/NSE has published today's bhavcopy (absent: the setting)."""
     token = dhan_token()
     if not token:
         return redirect(url_for("dhan.index", error="Dhan access token is missing or expired. Paste a new one."))
@@ -207,6 +208,9 @@ def fno_start():
     trim = {"1": True, "0": False}.get(request.form.get("trim_bhav", ""))
     if trim is None:
         trim = trim_to_bhav()
+    wait = {"1": True, "0": False}.get(request.form.get("wait_bhav", ""))
+    if wait is None:
+        wait = wait_for_bhav()
     refetch = bool(request.form.get("refetch")) and not missing
     if refetch and not keep_zero:
         return fail("Turn on \"Keep contracts with candles but zero volume\" to re-check no-trade contracts.")
@@ -247,26 +251,33 @@ def fno_start():
     if err:
         return fail(err)
     if missing:
-        if not fno.missing_dates(folder, underlying, w, source=SOURCE):
+        days = fno.missing_dates(folder, underlying, w, source=SOURCE)
+        if not days:
             return fail(f"Nothing missing: every day from {w.min_date} to {w.max_date} is saved or a holiday.")
     elif dates:
+        days = dates
         err = window_error(dates[0], w) or window_error(dates[-1], w) or fno.too_early(dates[-1])
         if err:
             return fail(err)
     else:
+        days = [run_date]
         err = window_error(run_date, w) or fno.too_early(run_date)
         if err:
             return fail(err)
         saved = fno.day_dir(folder, underlying, run_date, SOURCE)
         if refetch and not (saved and os.path.exists(os.path.join(saved, "summary.csv"))):
             return fail(f"{run_date} has not been downloaded in this folder yet; download the day first.")
+    if wait:   # before the lock and the job slot: a refusal leaves nothing behind
+        err = fno.bhav_gate(days, underlying, folder, SOURCE)
+        if err:
+            return fail(err)
     try:
         lock = fno.acquire_lock(folder, underlying, "dhan dashboard", SOURCE)
     except fno.LockBusy as e:
         return fail(str(e))
     label = f"{dates[0]}_to_{dates[-1]}" if dates else "missing"
     if not job_begin(slot=SOURCE, **fno.job_fields(underlying, run_date, folder, speed, keep_zero, SOURCE, label, trim,
-                                                   derive=bool(derive_to))):
+                                                   derive=bool(derive_to), wait_bhav=wait)):
         lock.release()
         return fail(refusal_text(SOURCE))
     if not load_env().get(FNO_RAW_KEYS[SOURCE]):   # with FNO_RAW_DHAN set, KITE_DATA_DIR stays the planner's

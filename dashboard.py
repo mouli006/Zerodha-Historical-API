@@ -20,7 +20,7 @@ from backfill.job import (DEFAULT_SPEED, JOB_LOCK, SLOTS, job_begin, last_refusa
 from backfill.runner import bulk_download
 from backfill.storage import FILE_FORMATS, check_folder, job_run_key
 from config import (DEFAULT_DATA_DIR, FNO_RAW_KEYS, VARIANTS, credentials, data_dir, derive_without, fno_target,
-                    keep_zero_volume, load_env, save_env, trim_to_bhav, weekly_expiry_weekday)
+                    keep_zero_volume, load_env, save_env, trim_to_bhav, wait_for_bhav, weekly_expiry_weekday)
 
 bp = Blueprint("dashboard", __name__)
 
@@ -55,7 +55,7 @@ def success():
     env = load_env()
     fno_info = {"underlying": "NIFTY", "exchange": fno.UNDERLYINGS["NIFTY"][0], "underlyings": underlyings,
                 "ready_at": fno.READY_AT.strftime("%H:%M"), "today": fno.today_ist().isoformat(),
-                "keep_zero_volume": keep_zero_volume(), "trim_to_bhav": trim_to_bhav(),
+                "keep_zero_volume": keep_zero_volume(), "trim_to_bhav": trim_to_bhav(), "wait_for_bhav": wait_for_bhav(),
                 # the F&O card's start folder: .env FNO_RAW_KITE, else the planner's folder
                 "folder": env.get(FNO_RAW_KEYS["kite"]) or form["folder"], **store_info("kite", env)}
     broker = {"name": "Kite", "maxSpeed": 3, "defaultSpeed": DEFAULT_SPEED,
@@ -98,6 +98,12 @@ def read_trim():
     """trim_bhav=1|0 of an F&O start; absent: the "download only contracts in the bhavcopy" setting."""
     trim = {"1": True, "0": False}.get(request.form.get("trim_bhav", ""))
     return trim_to_bhav() if trim is None else trim
+
+
+def read_wait():
+    """wait_bhav=1|0 of an F&O start; absent: the "wait for the bhavcopy before downloading" setting."""
+    wait = {"1": True, "0": False}.get(request.form.get("wait_bhav", ""))
+    return wait_for_bhav() if wait is None else wait
 
 
 @bp.route("/download/start", methods=["POST"])
@@ -210,7 +216,9 @@ def download_fno_start():
     skipped), or every missing date (missing=1), or a re-check of one saved
     date's contracts without a file (refetch=1, needs keep_zero=1); the same jobs as nifty_daily.py
     DATE / --missing / --refetch-no-trade DATE. keep_zero=1 keeps contracts with zero-volume candles;
-    trim_bhav=1|0 downloads only the contracts in the day's bhavcopy (absent: the setting, config.trim_to_bhav)."""
+    trim_bhav=1|0 downloads only the contracts in the day's bhavcopy (absent: the setting, config.trim_to_bhav);
+    wait_bhav=1|0 refuses the start until the exchange has published today's bhavcopy (fno.bhav_gate; absent: the
+    setting, config.wait_for_bhav)."""
     if "access_token" not in session:
         return redirect(url_for("auth.index"))
     api_key = credentials()[0]
@@ -228,6 +236,7 @@ def download_fno_start():
     refetch = bool(request.form.get("refetch")) and not missing
     keep_zero = request.form.get("keep_zero") == "1"
     trim = read_trim()
+    wait = read_wait()
     if refetch and not keep_zero:
         return fail("Turn on \"Keep contracts with candles but zero volume\" to re-check no-trade contracts.")
     run_date = dates = None
@@ -252,26 +261,33 @@ def download_fno_start():
     if err:
         return fail(err)
     if missing:
-        if not fno.missing_dates(folder, underlying, w):
+        days = fno.missing_dates(folder, underlying, w)
+        if not days:
             return fail(f"Nothing missing: every day from {w.min_date} to {w.max_date} is saved or a holiday.")
     elif dates:
+        days = dates
         err = fno.window_error(dates[0], w) or fno.window_error(dates[-1], w) or fno.too_early(dates[-1])
         if err:
             return fail(err)
     else:
+        days = [run_date]
         err = fno.window_error(run_date, w) or fno.too_early(run_date)
         if err:
             return fail(err)
         saved = fno.day_dir(folder, underlying, run_date)
         if refetch and not (saved and os.path.exists(os.path.join(saved, "summary.csv"))):
             return fail(f"{run_date} has not been downloaded in this folder yet; download the day first.")
+    if wait:   # before the lock and the job slot: a refusal leaves nothing behind
+        err = fno.bhav_gate(days, underlying, folder)
+        if err:
+            return fail(err)
     try:
         lock = fno.acquire_lock(folder, underlying, "dashboard")
     except fno.LockBusy as e:
         return fail(str(e))
     label = f"{dates[0]}_to_{dates[-1]}" if dates else "missing"
     if not job_begin(**fno.job_fields(underlying, run_date, folder, speed, keep_zero, label=label, trim_to_bhav=trim,
-                                      derive=bool(derive_to))):
+                                      derive=bool(derive_to), wait_bhav=wait)):
         lock.release()
         return fail(refusal_text("kite"))
     if not load_env().get(FNO_RAW_KEYS["kite"]):   # with FNO_RAW_KITE set, KITE_DATA_DIR stays the planner's

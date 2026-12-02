@@ -734,12 +734,13 @@ def run_key(underlying, run_date, source="kite"):
 
 
 def job_fields(underlying, run_date, data_root, speed, keep_zero=False, source="kite", label="missing",
-               trim_to_bhav=False, derive=False):
+               trim_to_bhav=False, derive=False, wait_bhav=False):
     """JOB values for job_begin() when an F&O run starts; run_date None for a missing-days run or a
-    date range (label "<from>_to_<to>")."""
+    date range (label "<from>_to_<to>"). wait_bhav: the "wait for the bhavcopy" switch of the start."""
     day = run_date.isoformat() if run_date else ""
     return {"kind": "fno", "source": source, "run": run_key(underlying, day or label, source), "folder": data_root,
             "speed": speed, "keep_zero": keep_zero, "trim_to_bhav": bool(trim_to_bhav), "derive_without": bool(derive),
+            "wait_bhav": bool(wait_bhav),
             "fno_date": day, "fno_underlying": underlying,
             "fno_exchange": exchange_of(underlying, source), "fno_summary": [], "fno_futures": [],
             "out_dirs": [os.path.join(fno_folder(underlying, source), day)] if day else []}
@@ -850,6 +851,58 @@ def fallback_note(reason):
     return f"Bhavcopy not available ({reason}): full contract list used"
 
 
+# --- "Wait for the bhavcopy before downloading" (config.wait_for_bhav, .env WAIT_FOR_BHAV) ------------------------
+GATE_MORNING = dtime(9, 0)   # IST; before this, yesterday's day is asked too (a run after midnight)
+
+
+def gate_days(dates, now=None):
+    """The days of dates whose bhavcopy is asked before a start: today (from READY_AT IST; earlier, today is
+    refused or skipped as too early anyway), and yesterday before GATE_MORNING IST. Older days are not asked:
+    their bhavcopy is out by then, and a 404 there means a holiday (the run's own holiday check handles it)."""
+    now = (now or now_ist()).astimezone(IST)
+    today = now.date()
+    ask = ({today} if not too_early(today, now) else set()) | \
+          ({today - timedelta(days=1)} if now.time() < GATE_MORNING else set())
+    return sorted({as_date(d) for d in dates} & ask)
+
+
+def gate_message(answer, detail, run_date, underlying, now):
+    """The refusal text for one asked day ("" when answer is "ok")."""
+    if answer == "ok":
+        return ""
+    exch, when = exchange_name(underlying), f"{now.astimezone(IST):%H:%M} IST"
+    day = f"{underlying} {run_date:%a %d %b %Y}"
+    if answer == "not_published":
+        return (f"Not started: {exch} has not published the F&O bhavcopy for {day} yet (checked {when}). Try again "
+                f"later. On an expiry evening you may switch 'Wait for the bhavcopy' OFF (rule 33).")
+    return (f"Not started: {exch} did not answer the bhavcopy check for {day} ({detail}, checked {when}). "
+            f"This is not 'not published'. Try again, or switch OFF.")
+
+
+def ask_bhav(run_date, underlying, data_root, source="kite", ask=None):
+    """(answer, detail) of bhav.bhav_published for run_date; a saved day folder's bhavcopy needs no network."""
+    from . import bhav   # bhav imports this module
+    try:
+        saved = day_dir(data_root, underlying, run_date, source) if data_root else None
+    except DayFolderError:
+        saved = None
+    return (ask or bhav.bhav_published)(run_date, underlying, day_dir=saved)
+
+
+def bhav_gate(dates, underlying, data_root, source="kite", now=None, ask=None):
+    """"" when every gate day of dates (gate_days) has its F&O bhavcopy published, else the refusal text naming
+    the first day that has not: the whole start is refused, before any lock, job slot or folder. Writes nothing.
+    Skipped (returns "") while AUTO_BHAV is off: the tests never ask NSE/BSE."""
+    if not AUTO_BHAV:
+        return ""
+    now = now or now_ist()
+    for d in gate_days(dates, now):
+        msg = gate_message(*ask_bhav(d, underlying, data_root, source, ask), d, underlying, now)
+        if msg:
+            return msg
+    return ""
+
+
 def fetch_day_bhav(run_date, day_dir, base, underlying, rlog):
     """Make sure <day>/bhavcopy/ has the exchange's (NSE/BSE) bhavcopy for run_date (the saved one, else a
     download of at most bhav.CHECK_BUDGET seconds). "" when it is there, else why not; that is also logged to
@@ -926,7 +979,7 @@ def report_derive(day, line, echo, report=True):
 def download_day(api_key, access_token, run_date, data_root, speed, underlying="NIFTY", log=print,
                  weekday=WEEKLY_EXPIRY_WEEKDAY, kite=None, user="", instruments=None, window=None,
                  label="", last=True, keep_zero=False, refetch=False, source="kite", trim_to_bhav=None,
-                 bhav_check=None):
+                 bhav_check=None, require_bhav=None):
     """Download day run_date for every contract that was live on it. The caller holds the lock
     (acquire_lock) and has called job_begin(**job_fields(...)). run_missing passes kite, instruments
     and window to share them between days; last=False keeps the job running after this day.
@@ -940,8 +993,11 @@ def download_day(api_key, access_token, run_date, data_root, speed, underlying="
     bhav_check (default: on for Kite and Dhan, off with refetch, which checks by itself) gets the day's NSE/BSE bhavcopy
     into <day>/bhavcopy/ after the download (at most bhav.CHECK_BUDGET seconds) and runs bhav.check_saved;
     when the exchange has not published it the day stays pending. It never changes the returned status.
-    Returns "finished", "finished_failures", "holiday", "too_early", "outside_window",
-    "auth_failed", "stopped" or "error". Nothing is written for the last four before the run starts."""
+    require_bhav ("wait for the bhavcopy", the second safety net after bhav_gate; None = the job's wait_bhav, set by
+    job_fields from the start's switch): a gate day (gate_days) whose bhavcopy is not published stops with "no_bhav"
+    before its day folder is made (only expiries_seen.csv is updated).
+    Returns "finished", "finished_failures", "holiday", "too_early", "outside_window", "no_bhav",
+    "auth_failed", "stopped" or "error". Nothing is written for the last five before the run starts."""
     step = UNDERLYINGS[underlying][1]
     exchange = exchange_of(underlying, source)
     run = run_key(underlying, run_date, source)
@@ -971,6 +1027,13 @@ def download_day(api_key, access_token, run_date, data_root, speed, underlying="
     msg = window_error(run_date, window)
     if msg:
         return stop_with(echo, "outside_window", msg)
+    if require_bhav is None:
+        with JOB_LOCK:
+            require_bhav = bool(JOB.get("wait_bhav", False))
+    if require_bhav:
+        msg = bhav_gate([run_date], underlying, data_root, source)
+        if msg:
+            return stop_with(echo, "no_bhav", msg)
 
     # The day's folder: the existing one (any name), else a new one named with the nearest option expiry
     # in this run's full instrument list (before the bhavcopy trim), the zero-volume setting and the time
@@ -1000,6 +1063,7 @@ def download_day(api_key, access_token, run_date, data_root, speed, underlying="
              f"{now_ist():%Y-%m-%d %H:%M:%S} IST, {BROKER[source]} user {user}, speed {speed} req/s"
              + (", re-checking contracts without a file" if refetch else ""))
         rlog(f"Keep zero-volume contracts: {on_off(keep_zero)}")
+        rlog(f"Wait for the bhavcopy: {on_off(require_bhav)}")
         rlog(f"Date window {window.min_date} to {window.max_date} (previous expiry {window.previous_expiry}, "
              f"current week expiry {window.current_expiry})")
         if window.estimated:
@@ -1360,7 +1424,8 @@ def run_missing(api_key, access_token, data_root, speed, underlying="NIFTY", log
 
     dates: run these days instead (a range picked on the dashboard), minus logged holidays and
     today before READY_AT; saved days run again and skip their saved contracts.
-    trim_to_bhav (None = the setting) is used for every day; derive_to (see run_daily) too."""
+    trim_to_bhav (None = the setting) is used for every day; derive_to (see run_daily) too; each day's
+    download_day takes "wait for the bhavcopy" from the job (job_fields wait_bhav)."""
     if trim_to_bhav is None:
         trim_to_bhav = trim_default()
     msg = store_mismatch(data_root, keep_zero)
@@ -1411,7 +1476,9 @@ def run_missing(api_key, access_token, data_root, speed, underlying="NIFTY", log
     saved = sum(1 for st in results.values() if st.startswith("finished"))
     hol = sum(1 for st in results.values() if st == "holiday")
     bad = [str(d) for d, st in results.items() if st == "finished_failures"]
+    waiting = [str(d) for d, st in results.items() if st == "no_bhav"]
     msg = (f"{kind} days done: {saved} saved, {hol} holiday/weekend"
+           + (f"; not started (bhavcopy not published yet): {', '.join(waiting)}" if waiting else "")
            + (f"; failed contracts on {', '.join(bad)} (run again to retry)." if bad else "."))
     echo(msg)
     job_update(state="finished", message=msg)

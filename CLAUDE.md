@@ -29,6 +29,7 @@ A local Flask app ("Kite Backfill", one machine) that:
 - Run: `python app.py` -> http://127.0.0.1:5000. Debug is off: restart after any `.py` or template change (a restart stops a running download; Resume is safe).
 - Tests: `pytest` (`pytest.ini` sets `pythonpath = .`). No linter.
 - `nifty_daily.py`: the daily F&O download (one date, `--missing`, `--refetch-no-trade`, inspect, `--rename-folders`, `--update-day-count`). See docs/dev/fno_download.md.
+- Wait for the bhavcopy (`WAIT_FOR_BHAV`, default ON; card switch, `--require-bhav`): `fno.bhav_gate` refuses an F&O start of today (yesterday before 09:00) until NSE/BSE published the bhavcopy, before lock / slot / folder; `download_day` "no_bhav" safety net. See docs/dev/fno_download.md.
 - `nifty_bhav.py`: the F&O bhavcopy check and its exports. See docs/dev/fno_bhavcopy_check.md.
 - `nifty_bhav.py --missing-all` / `--review` / `--no-bhav` / `--reviewed-list`: check all four sets, reviewed days and "bhavcopy not published" marks (sidecar `bhav_review.json`; checks never changed). See docs/dev/fno_check_all_and_reviewed.md.
 - `fno_redownload.py DATE --source --underlying [--only|--limit] [--apply]`: re-download a checked day's MISSING_IN_KITE contracts via `fno.redownload_contract` (dry run default; backup, lock, one check). See docs/dev/fno_redownload_missing.md.

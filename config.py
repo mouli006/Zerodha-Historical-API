@@ -238,6 +238,16 @@ def trim_to_bhav():
     return on_off_setting("TRIM_TO_BHAV", TRIM_TO_BHAV)
 
 
+# "Wait for the bhavcopy before downloading" (backfill/fno.py bhav_gate), for Kite and Dhan: a start of today's day (and of
+# yesterday before 09:00 IST) is refused until NSE/BSE has published that day's F&O bhavcopy. OFF = start anyway (a very late
+# expiry evening, rule 33). .env WAIT_FOR_BHAV (ON/OFF) overrides this default.
+WAIT_FOR_BHAV = True
+
+
+def wait_for_bhav():
+    return on_off_setting("WAIT_FOR_BHAV", WAIT_FOR_BHAV)
+
+
 # "Also save a without-zero-volume copy" (backfill/fno_derive.py): after a keep zero-volume ON run of a day into
 # the with store, the day minus its zero-volume files is written into the without store (unless it has the day).
 # .env DERIVE_WITHOUT_ZERO_VOLUME (ON/OFF) overrides this default.

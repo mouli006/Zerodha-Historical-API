@@ -461,6 +461,38 @@ def run_bhav(run_date, data_root, underlying="NIFTY", bhav_file=None, log=print,
     return check_saved(day_dir, run_date, underlying, source, log)
 
 
+GATE_BUDGET = 20   # seconds: the "wait for the bhavcopy" question (fno.bhav_gate) waits at most this long on NSE/BSE
+
+
+def bhav_published(run_date, underlying="NIFTY", day_dir=None, budget=GATE_BUDGET, log=None, session=None,
+                   sleep=time.sleep, clock=time.monotonic):
+    """Has the exchange (NSE for NIFTY, BSE for SENSEX) published run_date's F&O bhavcopy? (answer, detail):
+    "ok" (published; also when day_dir already has the saved <underlying>_bhav.csv, then without asking),
+    "not_published" (404, or BSE's page instead of the file) or "no_answer" (blocked, an error, a file for
+    another day, or slower than budget seconds), detail = the short reason. Writes nothing."""
+    if day_dir and saved_items(day_dir, underlying) is not None:
+        return "ok", "saved"
+    try:
+        data, _ = fetch_bhav(run_date, log or (lambda m: None), session=session, sleep=sleep, budget=budget,
+                             clock=clock, underlying=underlying)
+    except BhavNotAvailable as e:
+        return "not_published", str(e)
+    except BhavTimeout:
+        return "no_answer", f"timed out after {budget:g} s"
+    except BhavError as e:
+        m = re.search(r"Could not download the bhavcopy \((.*?)\)\. Download it", str(e))
+        return "no_answer", m.group(1) if m else str(e)
+    except Exception as e:   # never let the question crash a start
+        return "no_answer", f"{type(e).__name__}: {e}"
+    try:
+        dates = {r["TradDt"] for r in read_bhav(data)[1] if r.get("TradDt")}
+    except Exception as e:
+        return "no_answer", f"unreadable file ({type(e).__name__})"
+    if dates and dates != {run_date.isoformat()}:
+        return "no_answer", f"the file is for {', '.join(sorted(dates))}"
+    return "ok", "published"
+
+
 def listed_names(run_date, day_dir, underlying="NIFTY", log=print, budget=TRIM_BUDGET):
     """(our names of EVERY contract of the underlying in the day's bhavcopy, traded or not, "") or
     (None, reason). Uses the day's saved <underlying>_bhav.csv, else downloads the bhavcopy (at most
