@@ -9,6 +9,7 @@ today works after 15:40 IST. After each day the NSE (NIFTY) or BSE (SENSEX) bhav
     python nifty_daily.py --inspect-missing YYYY-MM-DD
     python nifty_daily.py --rename-folders [--underlying NIFTY|SENSEX|all] [--source kite|dhan|all] [--apply]
     python nifty_daily.py --update-day-count [--underlying NIFTY|SENSEX|all] [--source kite|dhan|all]
+    python nifty_daily.py --expiries    (offline: next expiries per index, Kite = Dhan, moved-day reason, banner)
 
 --inspect prints Kite's raw candles for one contract (and the saved bhavcopy row); --inspect-missing
 does it for every MISSING_IN_KITE contract of the day's bhav_compare.csv and prints a table. Neither
@@ -46,6 +47,7 @@ from backfill.dhan_api import DhanClient, data_plan_error, token_ok
 from backfill.fno import (BROKER, FOLDERS, INSPECT_COLUMNS, UNDERLYINGS, DayFolderError, LockBusy, acquire_lock,
                           bhav_gate, day_dir, inspect_contracts, job_fields, missing_in_kite, refetch_no_trade, today_ist,
                           run_daily, run_missing, store_mismatch, table)
+from backfill.fno_expiry import page_info, report
 from backfill.fno_rename import rename_day_folders, update_day_counts
 from backfill.job import job_begin
 from backfill.storage import check_folder
@@ -77,6 +79,9 @@ def main(argv=None):
                        help="rename old <YYYY-MM-DD> day folders to the new name (dry run without --apply)")
     which.add_argument("--update-day-count", action="store_true",
                        help="rewrite each F&O root's _DAYS-*.txt marker and days_index.csv")
+    which.add_argument("--expiries", action="store_true",
+                       help="offline: next 3 expiries per index from the live Kite and Dhan stores' expiries_seen.csv, "
+                            "Kite = Dhan, moved-day reason and the banner text; no sign-in, no lock, writes nothing")
     p.add_argument("--apply", action="store_true", help="with --rename-folders: rename (default: only print)")
     p.add_argument("--folder", help="save folder, default the dashboard's (KITE_DATA_DIR) or ./data")
     p.add_argument("--speed", type=float, default=2.5, help="requests per second, at most 3 (default 2.5)")
@@ -97,6 +102,12 @@ def main(argv=None):
                    help="refuse to start today's day (and yesterday's before 09:00 IST) until NSE/BSE has published its "
                         "F&O bhavcopy; asked before any Kite / Dhan call (default from .env WAIT_FOR_BHAV / config.py, ON)")
     args = p.parse_args(argv)
+    if args.expiries:
+        if args.apply:
+            p.error("--apply goes with --rename-folders")
+        for line in report(page_info()):
+            print(line)
+        return 0
     if args.rename_folders or args.update_day_count:
         if args.apply and not args.rename_folders:
             p.error("--apply goes with --rename-folders")

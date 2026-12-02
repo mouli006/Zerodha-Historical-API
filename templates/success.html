@@ -584,6 +584,21 @@
     return { isBase: true, store: S.base.trim().replace(/[\\/]+$/, "") + sep + S.variants[keepZero ? "with" : "without"] };
   }
 
+  // #259: next expiry per index from the live stores' expiries_seen.csv (or today's live list), Kite = Dhan,
+  // the moved-day reason and the expiry banner (yellow the whole eve, red on the expiry day); worked out at page load
+  function ExpiryLine() {
+    const E = boot.fno.expiries || {};
+    if (!E.line) return null;
+    const rows = E.indexes || [];
+    return html`<div className="expiry-line">
+      ${((E.banner || {}).lines || []).map(l => html`<div key=${l} className=${"banner " + (l.includes(" TODAY ") ? "bad" : "warn")}
+          role=${l.includes(" TODAY ") ? "alert" : undefined}><span>${l}</span></div>`)}
+      ${rows.filter(r => r.mismatch).map(r => html`<div key=${"m" + r.underlying} className="banner warn"><span>${r.mismatch}</span></div>`)}
+      <div className="banner quiet"><span>${E.line}</span></div>
+      ${rows.filter(r => r.reason).map(r => html`<div key=${"r" + r.underlying} className="banner quiet"><span>${r.underlying} next expiry moved: ${r.reason}</span></div>`)}
+    </div>`;
+  }
+
   function FnoCard({ job, toast, onPoll, folder, store, isBase, setFolder, days, onBhav, keepZero, setKeepZero, trimBhav, setTrimBhav,
                      deriveWithout, setDeriveWithout, und, setUnd }) {
     const F = { ...boot.fno, underlying: und };
@@ -1327,6 +1342,7 @@
           <h1>${hello}${first ? `, ${first}` : ""}</h1>
           <p>Download historical candles for every NSE stock and the main NSE indices, and save each day's ${UNDERLYINGS.map(u => u.name).join(" and ")} F&O contracts before they expire. Progress is saved as you go, so you can stop and resume any time.</p>
         </header>`}
+      <${ExpiryLine} />
       ${bhav.banners.check.length > 0 && html`<div className="banner bad" role="alert">
         <span>Bhavcopy check found differences on ${bhav.banners.check.map(d => short(parse(d))).join(", ")}.</span>
         <button type="button" className="btn btn-ghost" onClick=${() => showDay(bhav.banners.check[0])}>Show</button></div>`}

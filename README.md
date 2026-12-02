@@ -101,6 +101,15 @@ Other rules:
 - A contract that fails, whether from a Kite error or an unexpected strike that can't be named, is marked failed and the run continues. Failed contracts are retried once at the end. Running a day again skips everything already saved, so you can re-run safely after a crash.
 - **Missing days** are dates in the window without a complete folder (`summary.csv` written and no failed contracts), excluding logged holidays and today before 15:40. They are downloaded one after another, oldest first, with the same lock and rate limit.
 
+### Next expiry and the expiry banner
+Both F&O pages show, above the cards, a line such as `NIFTY next expiry Tue 08 Dec · SENSEX next expiry Thu 03 Dec (Kite = Dhan)`,
+read from the expiry list every evening run saves (no extra Kite or Dhan call). A yellow line appears when Kite and Dhan
+disagree on the next two expiries ("check the exchange circular"), and a quiet line when an expiry is not on its usual weekday
+(e.g. `Mon 09 Nov: one day before the usual Tuesday (Tue 10 Nov), usually an exchange holiday.`). A **yellow banner** shows the
+whole day before an expiry and a **red banner** on the expiry day ("After 15:40 download NIFTY first (Kite, then Dhan), then
+SENSEX", rule 33); the red banner goes away once the expiry day is saved in both the Kite and the Dhan store. The page works it
+out when it loads: reload it to refresh. The same, offline, from a terminal: `python nifty_daily.py --expiries`.
+
 ### Folder layout
 ```
 <save folder>/NIFTY_FnO_1min/

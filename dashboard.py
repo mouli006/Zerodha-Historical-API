@@ -57,7 +57,8 @@ def success():
                 "ready_at": fno.READY_AT.strftime("%H:%M"), "today": fno.today_ist().isoformat(),
                 "keep_zero_volume": keep_zero_volume(), "trim_to_bhav": trim_to_bhav(), "wait_for_bhav": wait_for_bhav(),
                 # the F&O card's start folder: .env FNO_RAW_KITE, else the planner's folder
-                "folder": env.get(FNO_RAW_KEYS["kite"]) or form["folder"], **store_info("kite", env)}
+                "folder": env.get(FNO_RAW_KEYS["kite"]) or form["folder"], **store_info("kite", env),
+                "expiries": dhan.expiry_info(LIVE)}   # #259: next expiries, Kite = Dhan, moved-day reason, banner
     broker = {"name": "Kite", "maxSpeed": 3, "defaultSpeed": DEFAULT_SPEED,
               "urls": {"fnoWindow": url_for("dashboard.download_fno_window"), "fno": url_for("dashboard.download_fno_start"),
                        "page": url_for("dashboard.success")}}

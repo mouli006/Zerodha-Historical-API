@@ -6,13 +6,14 @@ daily job as the Kite dashboard (backfill/fno.py) through backfill.dhan_api.Dhan
 <save folder>/<UNDERLYING>_FnO_1min_Dhan/ (NIFTY from NSE_FNO, SENSEX from BSE_FNO).
 """
 import os
+import sys
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from flask import Blueprint, jsonify, redirect, render_template, request, session, url_for
 from kiteconnect import exceptions as kex
 
-from backfill import fno, fno_days
+from backfill import fno, fno_days, fno_expiry
 from backfill.dhan_api import MAX_SPEED, DhanClient, DhanError, data_plan_error, fetch_profile, token_connected
 from backfill.job import JOB_LOCK, job_begin, refusal_text, slot, start_worker, stop_event
 from backfill.storage import check_folder
@@ -133,11 +134,25 @@ def dashboard():
                 "underlyings": underlyings, "ready_at": fno.READY_AT.strftime("%H:%M"),
                 "today": fno.today_ist().isoformat(), "keep_zero_volume": keep_zero_volume(),
                 "trim_to_bhav": trim_to_bhav(), "wait_for_bhav": wait_for_bhav(), "base": raw or "", "variants": VARIANTS,
-                "derive_without": derive_without() if raw else False}
+                "derive_without": derive_without() if raw else False,
+                "expiries": expiry_info(getattr(sys.modules.get("dashboard"), "LIVE", None))}
     user = {"user_id": st["client_id"], "user_name": "", "email": "", "broker": "DHAN", "login_time": ""}
     return render_template("success.html", mode="dhan", broker=broker_info(), user=user, form=form, index_choices=[],
                            today=date.today().isoformat(), fno=fno_info, dhan=st, kite=("access_token" in session),
                            dhan_connected=request.args.get("dhan") == "1", error=request.args.get("error"))
+
+
+def expiry_info(kite_live=None):
+    """#259 boot data for both pages (fno_expiry.page_info): today's live expiry lists the pages already hold (Kite's
+    dashboard.LIVE, passed in, and Dhan's LIVE), else the live stores' expiries_seen.csv. No network call."""
+    today = fno.today_ist()
+    live = {}
+    for u in fno.UNDERLYINGS:
+        if kite_live and kite_live.get((today, u)):
+            live[("kite", u)] = kite_live[(today, u)]
+        if LIVE.get((today, u)):
+            live[("dhan", u)] = LIVE[(today, u)]
+    return fno_expiry.safe_page_info(live=live)
 
 
 def fno_window(folder, underlying, token):
