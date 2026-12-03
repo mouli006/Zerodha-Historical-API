@@ -995,7 +995,8 @@ def download_day(api_key, access_token, run_date, data_root, speed, underlying="
     when the exchange has not published it the day stays pending. It never changes the returned status.
     require_bhav ("wait for the bhavcopy", the second safety net after bhav_gate; None = the job's wait_bhav, set by
     job_fields from the start's switch): a gate day (gate_days) whose bhavcopy is not published stops with "no_bhav"
-    before its day folder is made (only expiries_seen.csv is updated).
+    before its day folder is made (only expiries_seen.csv is updated); no answer from NSE/BSE here only warns in
+    run.log and the day runs (D253: the start check, bhav_gate, had already said "ok").
     Returns "finished", "finished_failures", "holiday", "too_early", "outside_window", "no_bhav",
     "auth_failed", "stopped" or "error". Nothing is written for the last five before the run starts."""
     step = UNDERLYINGS[underlying][1]
@@ -1030,10 +1031,17 @@ def download_day(api_key, access_token, run_date, data_root, speed, underlying="
     if require_bhav is None:
         with JOB_LOCK:
             require_bhav = bool(JOB.get("wait_bhav", False))
-    if require_bhav:
-        msg = bhav_gate([run_date], underlying, data_root, source)
-        if msg:
-            return stop_with(echo, "no_bhav", msg)
+    wait_note = ""
+    if require_bhav and AUTO_BHAV:
+        now = now_ist()
+        for d in gate_days([run_date], now):
+            answer, detail = ask_bhav(d, underlying, data_root, source)
+            if answer == "not_published":
+                return stop_with(echo, "no_bhav", gate_message(answer, detail, d, underlying, now))
+            if answer != "ok":   # no answer right after the start check said "ok": warn, the day runs
+                wait_note = (f"Wait for the bhavcopy: {exchange_name(underlying)} did not answer the second check for "
+                             f"{underlying} {d:%a %d %b %Y} ({detail}, checked {now.astimezone(IST):%H:%M} IST); "
+                             f"the start check had passed, so the day runs.")   # into run.log below (rlog echoes it)
 
     # The day's folder: the existing one (any name), else a new one named with the nearest option expiry
     # in this run's full instrument list (before the bhavcopy trim), the zero-volume setting and the time
@@ -1064,6 +1072,8 @@ def download_day(api_key, access_token, run_date, data_root, speed, underlying="
              + (", re-checking contracts without a file" if refetch else ""))
         rlog(f"Keep zero-volume contracts: {on_off(keep_zero)}")
         rlog(f"Wait for the bhavcopy: {on_off(require_bhav)}")
+        if wait_note:
+            rlog(wait_note)
         rlog(f"Date window {window.min_date} to {window.max_date} (previous expiry {window.previous_expiry}, "
              f"current week expiry {window.current_expiry})")
         if window.estimated:
@@ -1425,7 +1435,8 @@ def run_missing(api_key, access_token, data_root, speed, underlying="NIFTY", log
     dates: run these days instead (a range picked on the dashboard), minus logged holidays and
     today before READY_AT; saved days run again and skip their saved contracts.
     trim_to_bhav (None = the setting) is used for every day; derive_to (see run_daily) too; each day's
-    download_day takes "wait for the bhavcopy" from the job (job_fields wait_bhav)."""
+    download_day takes "wait for the bhavcopy" from the job (job_fields wait_bhav). Ends "no_bhav" (CLI exit 1)
+    when a day was not started because its bhavcopy was not published, unless a day had failed contracts."""
     if trim_to_bhav is None:
         trim_to_bhav = trim_default()
     msg = store_mismatch(data_root, keep_zero)
@@ -1482,7 +1493,7 @@ def run_missing(api_key, access_token, data_root, speed, underlying="NIFTY", log
            + (f"; failed contracts on {', '.join(bad)} (run again to retry)." if bad else "."))
     echo(msg)
     job_update(state="finished", message=msg)
-    return "finished_failures" if bad else "finished"
+    return "finished_failures" if bad else "no_bhav" if waiting else "finished"   # a day that waited: CLI exit 1
 
 
 # --- diagnostics (nifty_daily.py --inspect / --inspect-missing): nothing is written ---------------

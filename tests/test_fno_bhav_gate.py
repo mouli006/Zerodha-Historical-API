@@ -286,3 +286,27 @@ def test_download_day_safety_net(exchange, tmp_path, fake_kite):  # noqa: F811
     assert fno.run_daily("key", "tok", TODAY, str(tmp_path), 1000, log=lambda m: None).startswith("finished")
     (day,) = [d for d in root.iterdir() if d.is_dir()]
     assert "Wait for the bhavcopy: ON" in (day / "run.log").read_text(encoding="utf-8")
+
+
+# --- 23-24: after the checker-data STOP: run_missing's result, and D253 (no answer in the second check warns) -------
+
+def test_run_missing_day_refused_ends_no_bhav(exchange, tmp_path, fake_kite):  # noqa: F811
+    assert job_begin(**fno.job_fields("NIFTY", TODAY, str(tmp_path), 1000, wait_bhav=True))
+    lines = []
+    assert fno.run_missing("key", "tok", str(tmp_path), 1000, log=lines.append, dates=[TODAY]) == "no_bhav"
+    root = tmp_path / "NIFTY_FnO_1min"
+    assert not [d for d in root.iterdir() if d.is_dir()]                  # no day folder
+    assert "not started (bhavcopy not published yet): 2026-10-12" in JOB["message"]
+    assert nifty_daily.EXIT.get("no_bhav", 1) == 1                       # the CLI exits 1, not "finished" (0)
+
+
+def test_safety_net_no_answer_warns_and_runs(exchange, tmp_path, fake_kite):  # noqa: F811
+    exchange["answers"][TODAY] = bhav.BhavError("Could not download the bhavcopy (HTTP 403). Download it in a browser "
+                                                 "from x and pass it with --bhav-file.")
+    assert job_begin(**fno.job_fields("NIFTY", TODAY, str(tmp_path), 1000, wait_bhav=True))
+    assert fno.run_daily("key", "tok", TODAY, str(tmp_path), 1000, log=lambda m: None).startswith("finished")
+    (day,) = [d for d in (tmp_path / "NIFTY_FnO_1min").iterdir() if d.is_dir()]
+    log = (day / "run.log").read_text(encoding="utf-8")
+    assert "Wait for the bhavcopy: ON" in log
+    assert ("Wait for the bhavcopy: NSE did not answer the second check for NIFTY Mon 12 Oct 2026 (HTTP 403, checked "
+            "16:00 IST); the start check had passed, so the day runs.") in log
