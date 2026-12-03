@@ -34,9 +34,11 @@ AUCTION_FROM = "15:00"          # a last session bar in 15:00-15:28: the close c
 PRICE_REL, HALF_TICK = mp.PRICE_REL, mp.HALF_TICK      # 0.05 % of the price + half a 0.05 tick (Kite's rule)
 VOLUME_HIGH, VOLUME_LOW = md.VOLUME_HIGH, md.VOLUME_LOW  # session volume above bhav x 1.01 + 1 or below bhav x 0.5
 CHECKS = ["NOT_IN_DHAN", "EXTRA_SESSION", "MINUTE_EMPTY", "HIGHLOW_DIFF", "CLOSE_DIFF", "CLOSING_AUCTION",
-          "VOLUME_DIFF"]
+          "VOLUME_DIFF", "ZERO_VOLUME_FILL"]
 BHAV_FIELDS = ["open", "high", "low", "close", "last", "volume"]
-DAY_COLUMNS = (["date", "symbol", "series", "isin", "dhan_id", "minute_rows", "session_rows", "bars_outside",
+COUNT_COLUMNS = ["minute_rows", "session_rows", "traded_rows", "fill_rows", "bars_outside"]
+DAY_COLUMNS = (["date", "symbol", "series", "isin", "dhan_id", "minute_rows", "session_rows", "traded_rows",
+                "fill_rows", "bars_outside",
                 "first_bar", "last_bar"] + [f"session_{f}" for f in ("open", "high", "low", "close", "volume")]
                + [f"bhav_{f}" for f in BHAV_FIELDS]
                + ["high_off_pct", "low_off_pct", "last_off_pct", "volume_off_pct", "check", "fetched_at", "run_id"])
@@ -89,6 +91,20 @@ def off(a, b):
     return abs(float(a) - float(b)) > PRICE_REL * abs(float(b)) + HALF_TICK
 
 
+def fill_mask(bars):
+    """True for a zero-volume fill bar: volume 0 and open = high = low = close (Dhan sends one for every session
+    minute without a trade, carrying the last price; P247). Such bars are stored as received, never dropped."""
+    if not len(bars):
+        return np.zeros(0, bool)
+    o, h, l, c = (bars[x].to_numpy(float) for x in ("open", "high", "low", "close"))
+    return (bars["volume"].to_numpy() == 0) & (o == h) & (h == l) & (l == c)
+
+
+def traded_mask(bars):
+    """True for a bar with a trade (volume > 0)."""
+    return bars["volume"].to_numpy() > 0 if len(bars) else np.zeros(0, bool)
+
+
 def day_row(frame, info, bhav, fetched_at="", run_id=""):
     """The days.parquet row of one stock-day. frame: the day's stored bars (may be empty); info: security_id, symbol,
     series, isin, dhan_id, match; bhav: {open, high, low, close, last, volume} of the day's bhavcopy row (or None)."""
@@ -99,14 +115,15 @@ def day_row(frame, info, bhav, fetched_at="", run_id=""):
         row[f"bhav_{f}"] = float(bhav[f]) if bhav is not None and bhav.get(f) is not None else np.nan
     labels = []
     if info.get("match") == "NOT_IN_DHAN":
-        row.update(minute_rows=0, session_rows=0, bars_outside=0)
+        row.update(minute_rows=0, session_rows=0, traded_rows=0, fill_rows=0, bars_outside=0)
         row["check"] = "NOT_IN_DHAN"
         return row
     bars, _ = ms.clean_bars(frame) if len(frame) else (frame, None)
     hm = bars["ts"].dt.strftime("%H:%M") if len(bars) else pd.Series(dtype=str)
     inside = ((hm >= SESSION_FROM) & (hm <= SESSION_TO)).to_numpy() if len(bars) else np.zeros(0, bool)
     s = bars[inside].sort_values("ts", kind="stable") if len(bars) else bars
-    row.update(minute_rows=int(len(frame)), session_rows=int(len(s)), bars_outside=int(len(bars) - len(s)))
+    row.update(minute_rows=int(len(frame)), session_rows=int(len(s)), traded_rows=int(traded_mask(s).sum()),
+               fill_rows=int(fill_mask(s).sum()), bars_outside=int(len(bars) - len(s)))
     if len(bars):
         row.update(first_bar=hm.min(), last_bar=hm.max())
     if row["bars_outside"] > 0:
@@ -128,13 +145,15 @@ def day_row(frame, info, bhav, fetched_at="", run_id=""):
             labels.append("CLOSING_AUCTION" if AUCTION_FROM <= last < SESSION_TO else "CLOSE_DIFF")
         if not pd.isna(bv) and (sv > bv * VOLUME_HIGH + 1 or sv < bv * VOLUME_LOW):
             labels.append("VOLUME_DIFF")
+    if row["fill_rows"] > 0:
+        labels.append("ZERO_VOLUME_FILL")
     row["check"] = "|".join(c for c in CHECKS if c in labels) or "OK"
     return row
 
 
 def days_frame(rows):
     df = pd.DataFrame(rows, columns=DAY_COLUMNS)
-    for c in ("minute_rows", "session_rows", "bars_outside"):
+    for c in COUNT_COLUMNS:
         df[c] = df[c].astype("int64")
     return df
 

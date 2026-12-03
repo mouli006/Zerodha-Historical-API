@@ -555,3 +555,116 @@ def test_compare_never_writes_the_stores(world):
     after = {p: os.path.getmtime(p) for base in (ms.data_dir(folder), ds.data_dir(ds.out_dir(folder)))
              for p in (os.path.join(r, n) for r, _, ns in os.walk(base) for n in ns)}
     assert before == after
+
+
+# ---- fix round 1: P246 (console) and P247 (zero-volume fill bars) ----
+
+def illiquid(day, n, base, traded):
+    """n Dhan candles from 09:15: the minutes in traded have a trade (volume 100, price base + 0.05 * i); every other
+    minute is a zero-volume fill bar flat at the last traded price (what Dhan sends, BHANDARI in the sample)."""
+    t0 = datetime(day.year, day.month, day.day, 9, 15, tzinfo=IST)
+    out, last = [], base
+    for i in range(n):
+        if i in traded:
+            last = round(base + 0.05 * i, 2)
+            out.append({"date": t0 + timedelta(minutes=i), "open": last, "high": round(last + 0.1, 2),
+                        "low": round(last - 0.1, 2), "close": last, "volume": 100})
+        else:
+            out.append({"date": t0 + timedelta(minutes=i), "open": last, "high": last, "low": last, "close": last,
+                        "volume": 0})
+    return out
+
+
+def cp1252_streams(monkeypatch):
+    import io
+    import sys
+    out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", newline="\n")
+    err = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", newline="\n")
+    monkeypatch.setattr(sys, "stdout", out)
+    monkeypatch.setattr(sys, "stderr", err)
+    return out, err
+
+
+def test_console_safe_cp1252(monkeypatch):
+    out, err = cp1252_streams(monkeypatch)
+    with pytest.raises(UnicodeEncodeError):
+        print("Δ close", file=out)                          # the P246 crash, before the fix
+    cli.console_safe()
+    print("Δ close", file=out)
+    print("Δ err", file=err)
+    out.flush()
+    err.flush()
+    assert out.buffer.getvalue().endswith(b"? close\n") and err.buffer.getvalue() == b"? err\n"
+
+
+def test_cli_compare_on_cp1252_console(world, monkeypatch):
+    folder, sids = world
+    run(folder, target=D1)
+    write_kite(folder, sids["SMALL"], D1, candles(D1, 375, 100.0))
+    out, _ = cp1252_streams(monkeypatch)
+    assert cli.main(["compare", "--date", "2026-12-01", "--folder", folder]) == 0
+    out.flush()
+    assert b"? close per minute" in out.buffer.getvalue()
+    res = os.path.join(folder, "analysis", "dhan_vs_kite_2026-12-01", "summary.md")
+    assert "Δ close per minute" in open(res, encoding="utf-8").read()     # the file keeps the character
+
+
+def test_fill_rows_and_zero_volume_fill_label():
+    traded = set(range(0, 375, 3))                                              # 125 traded, 250 fills
+    thin = ds.day_row(ds.minute_frame(illiquid(D1, 375, 100.0, traded)), info("SMALL"), None)
+    assert (thin["session_rows"], thin["traded_rows"], thin["fill_rows"]) == (375, 125, 250)
+    assert thin["check"] == "ZERO_VOLUME_FILL"
+    assert thin["session_volume"] == 12500                                       # session numbers unchanged
+    ok = ds.day_row(ds.minute_frame(candles(D1, 375, 100.0)), info("SMALL"), bhav_of(D1, "SMALL"))
+    assert (ok["traded_rows"], ok["fill_rows"], ok["check"]) == (375, 0, "OK")
+    zero_not_flat = candles(D1, 3, 100.0)
+    zero_not_flat[1] = dict(zero_not_flat[1], volume=0)                          # volume 0 but high != low: no fill
+    z = ds.day_row(ds.minute_frame(zero_not_flat), info("SMALL"), None)
+    assert (z["traded_rows"], z["fill_rows"]) == (2, 0)
+    nid = ds.day_row(ds.empty_minutes(), info("GONE", match="NOT_IN_DHAN"), bhav_of(D1, "GONE"))
+    assert (nid["traded_rows"], nid["fill_rows"]) == (0, 0)
+    df = ds.days_frame([thin, ok, nid])
+    assert str(df["traded_rows"].dtype) == "int64" and str(df["fill_rows"].dtype) == "int64"
+
+
+def put_dhan(root, sid, day, cands, sym="SMALL"):
+    f = ds.minute_frame(cands)
+    ds.write_day(root, sid, day, f, ds.day_row(f, info(sym, day), None))
+
+
+def test_compare_fills_on_dhan_only_no_bars_flag(world):
+    folder, sids = world
+    root = ds.out_dir(folder)
+    traded = set(range(0, 375, 5))                                              # 75 traded, 300 fills
+    dh = illiquid(D1, 375, 100.0, traded)
+    put_dhan(root, sids["SMALL"], D1, dh)
+    write_kite(folder, sids["SMALL"], D1, [c for c in dh if c["volume"] > 0])  # Kite: the traded minutes only
+    res = du.compare(folder, D1, log=lambda *_: None)
+    df = pd.read_csv(os.path.join(res["out"], "days.csv"), dtype={"flags": str}, keep_default_na=False)
+    r = df.set_index("security_id").loc[sids["SMALL"]]
+    assert (r["dhan_bars"], r["kite_bars"], r["only_dhan"]) == (375, 75, 300)    # all-bars view: as before
+    assert (r["dhan_traded"], r["kite_traded"], r["both_traded"]) == (75, 75, 75)
+    assert (r["only_dhan_traded"], r["only_kite_traded"], r["fill_bars"]) == (0, 0, 300)
+    assert "BARS" not in r["flags"] and float(r["dclose_max_pct"]) == 0
+    text = open(os.path.join(res["out"], "summary.md"), encoding="utf-8").read()
+    assert "## All bars" in text and "## Traded bars" in text and "fill bars in all: 300" in text
+
+
+def test_compare_dclose_traded_in_both_only(world):
+    folder, sids = world
+    root = ds.out_dir(folder)
+    traded = set(range(0, 375, 5))
+    dh = illiquid(D1, 375, 100.0, traded)
+    put_dhan(root, sids["SMALL"], D1, dh)
+    kite = [c for c in dh if c["volume"] > 0]
+    fill = dh[201]                                                              # a Dhan fill minute (201 % 5 != 0)
+    assert fill["volume"] == 0
+    p = round(fill["close"] * 1.05, 2)                                          # Kite trades 5 % away there
+    kite.append({"date": fill["date"], "open": p, "high": p, "low": p, "close": p, "volume": 10})
+    write_kite(folder, sids["SMALL"], D1, sorted(kite, key=lambda c: c["date"]))
+    res = du.compare(folder, D1, log=lambda *_: None)
+    df = pd.read_csv(os.path.join(res["out"], "days.csv"), dtype={"flags": str}, keep_default_na=False)
+    r = df.set_index("security_id").loc[sids["SMALL"]]
+    assert float(r["dclose_max_pct"]) == 0 and float(r["dclose_median_pct"]) == 0   # the fill minute is not compared
+    assert (r["only_kite_traded"], r["only_dhan_traded"], r["kite_traded"]) == (1, 0, 76)
+    assert "BARS" not in r["flags"]

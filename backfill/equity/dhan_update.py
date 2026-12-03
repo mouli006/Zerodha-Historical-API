@@ -37,6 +37,7 @@ LAST_LIMIT, HIGHLOW_LIMIT, VOLUME_LIMIT, BARS_LIMIT = 0.5, 2.0, 5.0, 5
 FLAGS = ["ONE_SOURCE", "LAST_CLOSE", "HIGH_LOW", "VOLUME", "BARS"]
 WORST = 20
 COMPARE_COLUMNS = ["security_id", "symbol", "series", "dhan_bars", "kite_bars", "both_bars", "only_dhan", "only_kite",
+                   "dhan_traded", "kite_traded", "both_traded", "only_dhan_traded", "only_kite_traded", "fill_bars",
                    "dclose_max_pct", "dclose_median_pct", "dhan_last", "kite_last", "dlast_pct", "dhigh_pct",
                    "dlow_pct", "dvolume_pct", "bhav_high", "bhav_low", "bhav_last", "bhav_volume",
                    "dhan_high_vs_bhav_pct", "dhan_low_vs_bhav_pct", "dhan_last_vs_bhav_pct",
@@ -402,15 +403,22 @@ def compare_one(sid, day, root, folder, drow, krow, bhav):
         km = ds.empty_minutes()
     key_d = set(dm["ts"].dt.strftime("%H:%M")) if len(dm) else set()
     key_k = set(km["ts"].dt.strftime("%H:%M")) if len(km) else set()
+    # the traded view (P247): Dhan sends a zero-volume fill bar for every minute without a trade; count only bars with
+    # volume > 0 in that source, and compare closes only on minutes traded in both
+    trd_d = set(dm[ds.traded_mask(dm)]["ts"].dt.strftime("%H:%M")) if len(dm) else set()
+    trd_k = set(km[ds.traded_mask(km)]["ts"].dt.strftime("%H:%M")) if len(km) else set()
     r = {c: np.nan for c in COMPARE_COLUMNS}
     src = drow if drow is not None else krow
     r.update(security_id=sid, symbol=src.get("symbol", ""), series=src.get("series", ""), dhan_bars=len(dm),
              kite_bars=len(km), both_bars=len(key_d & key_k), only_dhan=len(key_d - key_k),
-             only_kite=len(key_k - key_d), dhan_check=(drow or {}).get("check", ""))
-    if key_d & key_k:
+             only_kite=len(key_k - key_d), dhan_traded=len(trd_d), kite_traded=len(trd_k),
+             both_traded=len(trd_d & trd_k), only_dhan_traded=len(trd_d - trd_k), only_kite_traded=len(trd_k - trd_d),
+             fill_bars=int(ds.fill_mask(dm).sum()), dhan_check=(drow or {}).get("check", ""))
+    if trd_d & trd_k:
         a = dm.assign(k=dm["ts"].dt.strftime("%H:%M"))
         b = km.assign(k=km["ts"].dt.strftime("%H:%M"))
         j = a.merge(b, on="k", suffixes=("_d", "_k"))
+        j = j[j["k"].isin(trd_d & trd_k)]
         dc_ = [abs(x / y - 1) * 100 for x, y in zip(j["close_d"], j["close_k"]) if y]
         if dc_:
             r.update(dclose_max_pct=round(max(dc_), 4), dclose_median_pct=round(statistics.median(dc_), 4))
@@ -438,7 +446,7 @@ def compare_one(sid, day, root, folder, drow, krow, bhav):
             flags.append("HIGH_LOW")
         if not pd.isna(r["dvolume_pct"]) and abs(r["dvolume_pct"]) > VOLUME_LIMIT:
             flags.append("VOLUME")
-        if abs(len(dm) - len(km)) > BARS_LIMIT:
+        if abs(r["dhan_traded"] - r["kite_traded"]) > BARS_LIMIT:
             flags.append("BARS")
     r["flags"] = "|".join(flags)
     return r
@@ -497,17 +505,29 @@ def summary_text(day, df, flagged, root, folder):
              f"- stocks with 0 flags: {len(df) - len(flagged):,}; with a flag: {len(flagged):,}"]
     for f in FLAGS:
         lines.append(f"  - {f}: {int(df['flags'].astype(str).str.split('|').apply(lambda x: f in x).sum()):,}")
-    if len(both):
-        lines.append(f"- median of the per-stock median Δ close per minute: "
+    lines += ["", "## All bars (every stored session bar, Dhan's zero-volume fill bars included)", "",
+              f"- stocks whose bars differ by > {BARS_LIMIT}: "
+              f"{int(((both['dhan_bars'] - both['kite_bars']).abs() > BARS_LIMIT).sum()):,} (of {len(both):,} in both)",
+              f"- stocks with Dhan fill bars (volume 0, open = high = low = close): {int((df['fill_bars'] > 0).sum()):,}; "
+              f"fill bars in all: {int(df['fill_bars'].fillna(0).sum()):,}",
+              f"- stocks with only_dhan > 0: {int((both['only_dhan'] > 0).sum()):,}; only_kite > 0: "
+              f"{int((both['only_kite'] > 0).sum()):,}",
+              "", "## Traded bars (volume > 0 in that source; the BARS flag and Δ close use these)", "",
+              f"- stocks whose traded bars differ by > {BARS_LIMIT} (BARS flag): "
+              f"{int(((both['dhan_traded'] - both['kite_traded']).abs() > BARS_LIMIT).sum()):,}",
+              f"- stocks with only_dhan_traded > 0: {int((both['only_dhan_traded'] > 0).sum()):,}; only_kite_traded > 0: "
+              f"{int((both['only_kite_traded'] > 0).sum()):,}"]
+    if len(both) and both["dclose_max_pct"].notna().any():
+        lines.append(f"- median of the per-stock median Δ close per minute (minutes traded in both): "
                      f"{both['dclose_median_pct'].median():.4f} %; largest Δ close per minute "
                      f"{both['dclose_max_pct'].max():.4f} %")
     lines += ["", f"Limits: |Δ last close| > {LAST_LIMIT} %, |Δ high| or |Δ low| > {HIGHLOW_LIMIT} %, "
-                  f"|Δ volume| > {VOLUME_LIMIT} %, bars differ by > {BARS_LIMIT}, a day in one source only.", "",
-              f"## The {WORST} worst rows (by largest Δ close per minute, then |Δ last close|)", ""]
+                  f"|Δ volume| > {VOLUME_LIMIT} %, traded bars differ by > {BARS_LIMIT}, a day in one source only.", "",
+              f"## The {WORST} worst rows (by largest Δ close per minute traded in both, then |Δ last close|)", ""]
     worst = df.assign(_a=df["dclose_max_pct"].fillna(-1), _b=df["dlast_pct"].abs().fillna(-1)) \
         .sort_values(["_a", "_b"], ascending=False).head(WORST)
-    cols = ["symbol", "security_id", "dhan_bars", "kite_bars", "dclose_max_pct", "dlast_pct", "dhigh_pct", "dlow_pct",
-            "dvolume_pct", "flags"]
+    cols = ["symbol", "security_id", "dhan_bars", "kite_bars", "dhan_traded", "kite_traded", "fill_bars",
+            "dclose_max_pct", "dlast_pct", "dhigh_pct", "dlow_pct", "dvolume_pct", "flags"]
     lines.append("| " + " | ".join(cols) + " |")
     lines.append("|" + "---|" * len(cols))
     for r in worst.itertuples():

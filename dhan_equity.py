@@ -40,7 +40,19 @@ def day(text):
         raise argparse.ArgumentTypeError("must be a date YYYY-MM-DD")
 
 
+def console_safe():
+    """A console line never crashes on a character (P246): the Windows console / a PowerShell pipe is cp1252, so a
+    character it cannot show (the summary's Greek delta) becomes '?'. Files stay UTF-8."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(errors="replace")
+            except (ValueError, OSError):
+                pass
+
+
 def main(argv=None):
+    console_safe()
     p = argparse.ArgumentParser(description="Dhan 1-minute data of every live NSE stock (next to Kite).")
     sub = p.add_subparsers(dest="cmd", required=True)
     up = sub.add_parser("update", help="one day of every matched stock")

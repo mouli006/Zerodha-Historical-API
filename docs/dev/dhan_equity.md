@@ -100,8 +100,11 @@ python dhan_equity.py compare --date YYYY-MM-DD [--out ABS] [--folder ABS] [--ro
 **What it compares**
 - For every stock with a days row on the date in the Dhan store or the Kite store, it compares the session bars
   (09:15-15:29):
-  - bars in both, only Dhan, only Kite;
-  - Δ close per minute (max, median %), Δ last close %, Δ high / low %, Δ volume %;
+  - all bars: in both, only Dhan, only Kite (`dhan_bars`, `kite_bars`, `both_bars`, `only_dhan`, `only_kite`);
+  - traded bars (volume > 0 in that source): `dhan_traded`, `kite_traded`, `both_traded`, `only_dhan_traded`,
+    `only_kite_traded`, and `fill_bars` (Dhan's zero-volume fill bars, a count, no flag); see "Zero-volume fill bars";
+  - Δ close per minute (max, median %) on the minutes **traded in both** only, Δ last close %, Δ high / low %,
+    Δ volume %;
   - each source against the bhavcopy HIGH / LOW / LAST / volume.
 - Kite is read with `minute_store.load_minute(prices="raw")`. Neither store is ever written.
 
@@ -109,13 +112,16 @@ python dhan_equity.py compare --date YYYY-MM-DD [--out ABS] [--folder ABS] [--ro
 - `LAST_CLOSE`: |Δ last close| > 0.5 %.
 - `HIGH_LOW`: |Δ high| or |Δ low| > 2 %.
 - `VOLUME`: |Δ volume| > 5 %.
-- `BARS`: the bar counts differ by more than 5.
+- `BARS`: the traded bar counts differ by more than 5.
 - `ONE_SOURCE`: minutes in only one store.
 
 **Output**
 - A new folder (default `<folder>\analysis\dhan_vs_kite_<date>\`), never overwritten: `_b`, `_c` ….
-- It holds `days.csv`, `flags.csv` and `summary.md` (the counts and the 20 worst rows).
+- It holds `days.csv`, `flags.csv` and `summary.md` (the counts of both views and the 20 worst rows by the
+  traded-in-both Δ close).
 - compare refuses (exit 4) while the Dhan or Kite store's lock is held.
+- Console lines never crash on a character (P246): `dhan_equity.py` sets its console to `errors="replace"`, so the
+  cp1252 console shows `?` for "Δ"; the files stay UTF-8.
 
 ### Exit codes
 
@@ -139,7 +145,9 @@ python dhan_equity.py compare --date YYYY-MM-DD [--out ABS] [--folder ABS] [--ro
 | `.lock` | one writer at a time (`backfill.locks.RunLock`) |
 
 **The days row** holds:
-- `dhan_id`, `minute_rows`, `session_rows`, `bars_outside`, `first_bar`, `last_bar`;
+- `dhan_id`, `minute_rows`, `session_rows`, `traded_rows` (session bars with volume > 0), `fill_rows` (session
+  zero-volume fill bars), `bars_outside`, `first_bar`, `last_bar` (rows stored before fix round 1 have no
+  `traded_rows` / `fill_rows`);
 - the session open / high / low / close / volume (after `minute_store.clean_bars`);
 - the bhavcopy open / high / low / close / last / volume;
 - `high_off_pct`, `low_off_pct`, `last_off_pct` (against LAST), `volume_off_pct`;
@@ -161,6 +169,22 @@ two writes) are replaced at the next run.
 | `CLOSE_DIFF` | last session close off the bhavcopy LAST by more than the same tolerance |
 | `CLOSING_AUCTION` | the same, but the last session bar is in 15:00-15:28 (F&O stocks end 15:14) |
 | `VOLUME_DIFF` | session volume above bhavcopy × 1.01 + 1 or below bhavcopy × 0.5 (Kite's limits) |
+| `ZERO_VOLUME_FILL` | the day has zero-volume fill bars (`fill_rows` > 0); a flag only, it never blocks anything |
+
+### Zero-volume fill bars (P247)
+
+- **What Dhan sends:** for every session minute without a trade, Dhan sends a bar with volume 0 and
+  open = high = low = close = the last traded price. In the real run of Wed 2 Dec 2026: BHANDARI had 244 such bars of
+  375, JISLDVREQS 331 of 374, RELIANCE 0 of 360.
+- **The store keeps them** exactly as received (nothing dropped); `days.parquet` counts them in `fill_rows` and the
+  day gets the label `ZERO_VOLUME_FILL`. The session OHLC / volume are unchanged (a fill bar adds no volume and no new
+  high or low).
+- **Why compare uses traded bars:** Kite sends no bar for a minute without a trade, so counting all bars made the
+  `BARS` flag fire on 1,497 of 2,629 stocks, and Δ close per minute compared a carried Dhan price with a real Kite
+  trade (BHANDARI 16.6 %). `compare` now counts traded bars for `BARS` and takes Δ close only on minutes traded in
+  both; the all-bars counts are still shown.
+- **Part 2:** the loader that plugs Dhan into the combined data must treat a fill bar as "no trade", like Kite's
+  zero-volume bars (P185).
 
 ## Running it (rule 32)
 
