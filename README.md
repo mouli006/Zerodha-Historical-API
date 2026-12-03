@@ -777,6 +777,9 @@ A waiting stock is checked again by every `update` (a stock whose new token late
 - Memory stays under about 1.5 GB with two workers (the bhavcopy is read one stock at a time); the progress lines and `status` show the memory used. A run whose process was killed (for example by Windows for low memory) shows in `status` as `ABORTED` after the next `download` or `update` starts; nothing is lost, the same command resumes it.
 - During the history weeks, `download` rebuilds `plan.csv` itself (offline) after an `equity_update.py`. It refuses while a Kite F&O download runs. If the Kite session expires it stops: sign in (`python app.py`) and run the same command again. Exit codes: 0 done or stopped by you, 1 some chunks failed (run it again), a token change was refused (`token-review`) or not ready, 2 bad arguments, busy, Kite sign-in needed or not enough disk.
 
+## Dhan 1-minute data of every live stock (next to Kite)
+`python dhan_equity.py update` (each evening after `equity_update.py`; never during the Dhan F&O download or the Kite `update`) stores the day's Dhan 1-minute bars of every live stock in `<data folder>/equity_1min_dhan/` (Dhan token from the Dhan tab, as for F&O; `--dry-run` makes no call); `python dhan_equity.py compare --date YYYY-MM-DD` writes a read-only Dhan-vs-Kite report to `analysis/dhan_vs_kite_<date>/`. Details: docs/dev/dhan_equity.md.
+
 ## ICICI 1-minute data for the Kite gaps
 Kite has no 1-minute data for delisted and merged stocks, for January 2015, 2016-01-01 and the two Muhurat sessions,
 and for some old periods of live stocks. ICICI Breeze has most of them. `icici_minute.py` fetches them into a

@@ -1,0 +1,180 @@
+# Dhan equity 1-minute data (#260 part 1)
+
+Dhan is a third source of NSE equity 1-minute candles, downloaded **every day for every live stock, next to Kite**
+(D257). After about a month of daily Dhan-vs-Kite reports, the project decides whether to keep Kite for equity.
+Part 1 (this page) is the client, the store, the daily `update` and the read-only `compare`. Part 2 comes later and
+covers the combined loader (`minute_combined.py`), the audit (`audit.py`, `audit_prices.py`) and any backfill of
+older days.
+
+Modules: `backfill/equity/dhan_client.py`, `dhan_scrip.py`, `dhan_store.py`, `dhan_update.py`; CLI `dhan_equity.py`.
+Equity code never imports the F&O client `backfill/dhan_api.py` (`tests/test_equity_imports.py`). The few lines
+needed (endpoint, token rule, candle arrays, error map) are copied into `dhan_client.py`.
+
+## What the sample proved (3 Dec 2026, 13 calls, all HTTP 200)
+
+`D:\Data\NSE_equity\analysis\dhan_sample_2026-12-03\`:
+
+**The request that works**
+- `POST https://api.dhan.co/v2/charts/intraday`.
+- Body: `securityId`, `exchangeSegment "NSE_EQ"`, `instrument "EQUITY"`, `interval "1"`, `oi false`,
+  `fromDate "<d> 09:00:00"`, `toDate "<d> 16:00:00"`.
+- The answer is parallel arrays. `timestamp` is epoch seconds, the bar's start in IST.
+
+**Matching our stocks to Dhan ids**
+- The detailed scrip master (`api-scrip-master-detailed.csv`) has `ISIN`, `SECURITY_ID` and `SERIES`.
+- NSE equity rows are `EXCH_ID NSE` and `SEGMENT E`. Stocks are matched by ISIN.
+- COMPINFO, EDUCOMP and SKIL are not in Dhan at all.
+
+**Fresh days (fetched the same evening)**
+- Prices are raw: high and low equal the bhavcopy, and Dhan equals Kite bar by bar.
+- F&O stocks have 360 bars, 09:15-15:14 (the closing auction starts at 15:15). Other stocks have 375 bars.
+
+**Older days**
+- Splits and bonuses are adjusted.
+- Dividends are not cut.
+
+## Commands
+
+```
+python dhan_equity.py update [--target YYYY-MM-DD] [--dry-run] [--speed 4] [--refetch] [--folder ABS] [--root ABS] [--env-dir ABS]
+python dhan_equity.py compare --date YYYY-MM-DD [--out ABS] [--folder ABS] [--root ABS] [--env-dir ABS]
+```
+
+### update
+
+**Which day and which stocks**
+- The target day is the newest bhavcopy day.
+- `--target` must be a day with EQ / BE / BZ bhavcopy rows, else the run refuses with exit 2. This is the P229
+  lesson: a holiday is never a target.
+- The universe is every security of kind STOCK with an EQ / BE / BZ row that day, found through the security
+  master's `isin_owner`. ETFs and rights entitlements are left out and counted.
+
+**The Dhan ids**
+- Dhan's detailed scrip master (no token needed) is downloaded once per run.
+- It is saved unchanged as `reference\api-scrip-master-detailed_<IST date>.csv`. A file of the same day is reused,
+  never overwritten. If the download fails, the newest saved file is used.
+- Each stock is matched by **the ISIN on the target day's bhavcopy row**:
+  - one Dhan id → `ISIN`;
+  - several ids → the one whose `SERIES` equals the bhavcopy series;
+  - still several → `AMBIGUOUS` (not called, listed);
+  - none → `NOT_IN_DHAN`. This is never an error: a days row is written with `minute_rows` 0, the bhavcopy row and
+    the check `NOT_IN_DHAN`.
+- The result is written to `reference\dhan_ids_<target>.csv` (`_b` on a second run of the same target).
+
+**The calls**
+- One call per matched stock, 09:00-16:00.
+- The calls are paced by `backfill.fetch.RateLimiter` (default 4 requests a second, at most 5; Dhan allows 5) and
+  retried by `fetch_chunk` (10 tries, waits of 2 to 60 s).
+- Each stock-day is written as it comes.
+- A stock-day already stored is skipped. `--refetch` replaces it, but first copies its old bars and row to
+  `archive\refetch_<time>\`. Nothing is ever deleted.
+- A run stopped and started again fetches only the missing days.
+
+**Locks: refused with exit 4** while any of these is held (every probed path is printed):
+- its own `.lock`;
+- `equity_1min\.lock` (Kite `update` / fixes);
+- `equity_update.lock`;
+- `NSE_CM_bhav\.lock`;
+- `security_master\.lock`;
+- any Dhan F&O `<FNO_RAW_DHAN>[\with_zero_volume|\without_zero_volume]\*_FnO_1min\.lock`. The F&O download
+  shares Dhan's Data API limit of 5 requests a second and 100,000 a day (D256).
+
+**The end lines** give:
+- the universe, the stocks left out, matched, NOT_IN_DHAN, AMBIGUOUS and already stored;
+- fetched, empty (0 bars) and failed;
+- calls, 429s and seconds;
+- the label counts.
+
+**`--dry-run`**
+- Makes no Dhan call and writes nothing.
+- It uses the scrip master saved today, else downloads it into memory only.
+- It prints the universe, the matches and the number of calls a real run would make.
+
+**`--env-dir`**
+- Reads the settings (Dhan token, `FNO_RAW_DHAN`, the data folder) from the secrets file in another folder.
+- It is needed when running from a git worktree, which has no secrets file (L27.65).
+- The token is never printed, logged or put in a message.
+
+### compare (read only, flag only)
+
+**What it compares**
+- For every stock with a days row on the date in the Dhan store or the Kite store, it compares the session bars
+  (09:15-15:29):
+  - bars in both, only Dhan, only Kite;
+  - Δ close per minute (max, median %), Δ last close %, Δ high / low %, Δ volume %;
+  - each source against the bhavcopy HIGH / LOW / LAST / volume.
+- Kite is read with `minute_store.load_minute(prices="raw")`. Neither store is ever written.
+
+**Flags (flag only)**
+- `LAST_CLOSE`: |Δ last close| > 0.5 %.
+- `HIGH_LOW`: |Δ high| or |Δ low| > 2 %.
+- `VOLUME`: |Δ volume| > 5 %.
+- `BARS`: the bar counts differ by more than 5.
+- `ONE_SOURCE`: minutes in only one store.
+
+**Output**
+- A new folder (default `<folder>\analysis\dhan_vs_kite_<date>\`), never overwritten: `_b`, `_c` ….
+- It holds `days.csv`, `flags.csv` and `summary.md` (the counts and the 20 worst rows).
+- compare refuses (exit 4) while the Dhan or Kite store's lock is held.
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Done. |
+| 1 | Some stock-days failed. Run the same command again: stored days are skipped. |
+| 2 | Bad arguments, not built, no bhavcopy for the target, or `--folder` / `--root` / `--out` inside the repo. |
+| 3 | Dhan refused the token or the plan (401, DH-901, DH-902, 806, 807), or no valid token. Stored days are kept. |
+| 4 | A lock is held or a writer is running. |
+
+## Store `<folder>\equity_1min_dhan\` (or `--root`)
+
+| Path | What |
+|---|---|
+| `data\<sid>\<year>.parquet` | minutes as received: `ts` (Asia/Kolkata, bar start), open / high / low / close float64, volume int64 |
+| `data\<sid>\days.parquet` | one row per day (`dhan_store.DAY_COLUMNS`) |
+| `reference\` | the scrip master of each day, `dhan_ids_<target>.csv` |
+| `archive\refetch_<time>\` | old bars and row of days replaced by `--refetch` |
+| `download_progress.sqlite` | `runs` (running / DONE / STOPPED / ABORTED) and `days` (one row per stock-day attempt) |
+| `.lock` | one writer at a time (`backfill.locks.RunLock`) |
+
+**The days row** holds:
+- `dhan_id`, `minute_rows`, `session_rows`, `bars_outside`, `first_bar`, `last_bar`;
+- the session open / high / low / close / volume (after `minute_store.clean_bars`);
+- the bhavcopy open / high / low / close / last / volume;
+- `high_off_pct`, `low_off_pct`, `last_off_pct` (against LAST), `volume_off_pct`;
+- `check`, `fetched_at`, `run_id`.
+
+**Writing order:** the bars are written before the row. Bars of a day left without a row (a run killed between the
+two writes) are replaced at the next run.
+
+`dhan_store.load_minute_dhan(sid, start, end, root)` returns the stored bars (raw prices), source `DHAN`.
+
+### Labels (flags only; `OK` when none)
+
+| Label | When |
+|---|---|
+| `NOT_IN_DHAN` | no Dhan id for the stock's ISIN |
+| `EXTRA_SESSION` | bars outside 09:15-15:29 (2021 days hold 09:07-09:14 and 15:30-15:59 bars) |
+| `MINUTE_EMPTY` | bhavcopy volume > 0 and no session bar |
+| `HIGHLOW_DIFF` | session high or low off the bhavcopy HIGH / LOW by more than 0.05 % + ₹0.025 (Kite's `PRICE_REL` / `HALF_TICK`) |
+| `CLOSE_DIFF` | last session close off the bhavcopy LAST by more than the same tolerance |
+| `CLOSING_AUCTION` | the same, but the last session bar is in 15:00-15:28 (F&O stocks end 15:14) |
+| `VOLUME_DIFF` | session volume above bhavcopy × 1.01 + 1 or below bhavcopy × 0.5 (Kite's limits) |
+
+## Running it (rule 32)
+
+**Never together with:**
+- the Dhan F&O download (the shared Data API limit);
+- the Kite `update`;
+- `equity_update.py`.
+
+`update` refuses while their locks are held. Run it in the evening after `equity_update.py` has stored the day's
+bhavcopy and master. About 2,650 calls take ~11 minutes at 4 requests a second.
+
+## Part 2 (later task)
+
+- Plug Dhan into `minute_combined.py` in the order Kite → ICICI → Dhan (D256).
+- Teach the audit a three-part reason `<kite>+<icici>+<dhan>`.
+- Run the #251 price check on the Dhan store.
+- Backfill older days (Dhan keeps about 5 years).
