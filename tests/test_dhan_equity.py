@@ -609,11 +609,15 @@ def test_cli_compare_on_cp1252_console(world, monkeypatch):
     assert "Δ close per minute" in open(res, encoding="utf-8").read()     # the file keeps the character
 
 
-def test_fill_rows_and_zero_volume_fill_label():
+def test_fill_rows_counted_check_stays_ok():
     traded = set(range(0, 375, 3))                                              # 125 traded, 250 fills
-    thin = ds.day_row(ds.minute_frame(illiquid(D1, 375, 100.0, traded)), info("SMALL"), None)
+    bars = illiquid(D1, 375, 100.0, traded)
+    clean_bhav = {"open": bars[0]["open"], "high": max(x["high"] for x in bars), "low": min(x["low"] for x in bars),
+                  "close": bars[-1]["close"], "last": bars[-1]["close"], "volume": sum(x["volume"] for x in bars)}
+    thin = ds.day_row(ds.minute_frame(bars), info("SMALL"), clean_bhav)
     assert (thin["session_rows"], thin["traded_rows"], thin["fill_rows"]) == (375, 125, 250)
-    assert thin["check"] == "ZERO_VOLUME_FILL"
+    assert thin["fill_rows"] > 0 and thin["check"] == "OK"                      # fill bars are counted, never a label
+    assert "ZERO_VOLUME_FILL" not in ds.CHECKS
     assert thin["session_volume"] == 12500                                       # session numbers unchanged
     ok = ds.day_row(ds.minute_frame(candles(D1, 375, 100.0)), info("SMALL"), bhav_of(D1, "SMALL"))
     assert (ok["traded_rows"], ok["fill_rows"], ok["check"]) == (375, 0, "OK")

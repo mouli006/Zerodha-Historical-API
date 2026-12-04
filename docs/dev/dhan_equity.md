@@ -169,20 +169,31 @@ two writes) are replaced at the next run.
 | `CLOSE_DIFF` | last session close off the bhavcopy LAST by more than the same tolerance |
 | `CLOSING_AUCTION` | the same, but the last session bar is in 15:00-15:28 (F&O stocks end 15:14) |
 | `VOLUME_DIFF` | session volume above bhavcopy × 1.01 + 1 or below bhavcopy × 0.5 (Kite's limits) |
-| `ZERO_VOLUME_FILL` | the day has zero-volume fill bars (`fill_rows` > 0); a flag only, it never blocks anything |
+
+Fill bars are no label: they show as `fill_rows` in `days.parquet` and `fill_bars` in `compare` (a label would mark
+about 2,154 of 2,629 stocks every day and hide the real labels).
 
 ### Zero-volume fill bars (P247)
 
 - **What Dhan sends:** for every session minute without a trade, Dhan sends a bar with volume 0 and
   open = high = low = close = the last traded price. In the real run of Wed 2 Dec 2026: BHANDARI had 244 such bars of
   375, JISLDVREQS 331 of 374, RELIANCE 0 of 360.
-- **The store keeps them** exactly as received (nothing dropped); `days.parquet` counts them in `fill_rows` and the
-  day gets the label `ZERO_VOLUME_FILL`. The session OHLC / volume are unchanged (a fill bar adds no volume and no new
-  high or low).
-- **Why compare uses traded bars:** Kite sends no bar for a minute without a trade, so counting all bars made the
-  `BARS` flag fire on 1,497 of 2,629 stocks, and Δ close per minute compared a carried Dhan price with a real Kite
-  trade (BHANDARI 16.6 %). `compare` now counts traded bars for `BARS` and takes Δ close only on minutes traded in
-  both; the all-bars counts are still shown.
+- **The store keeps them** exactly as received (nothing dropped); `days.parquet` counts them in `fill_rows` (no
+  label). The session OHLC / volume are unchanged (a fill bar adds no volume and no new high or low).
+- **Why compare uses traded bars:** Kite also stores zero-volume bars, but not for the same minutes (BHANDARI 2 Dec:
+  Dhan 375 bars, Kite 298, both 131 traded; P185), so all-bars counts differ by source and made the `BARS` flag fire
+  on 1,497 of 2,629 stocks. `compare` counts traded bars for `BARS` and takes Δ close only on minutes traded in both;
+  the all-bars counts are still shown.
+
+### P248 (open): minutes traded in only one source
+
+- On 2 Dec, minutes traded in only one source were on most stocks (only Dhan 1,957, only Kite 1,736 of 2,629), and
+  BHANDARI kept a 16.59 % Δ close on a minute traded in both (09:25).
+- Main cause found (read-only probe, `H\cc_out\20261204-1603-p248.md`): Kite books part of a minute's trades in the
+  next minute. 2,387 only-Dhan minutes have an only-Kite minute one later with the same volume, 40 one earlier.
+  BHANDARI 09:25: 2,603 shares at 2.60 are in Dhan's 09:25 but in Kite's 09:26.
+- Still open: Dhan's 09:15 holds more volume than Kite's on 1,102 stocks (the pre-open trade?), and day volumes
+  without 09:15 differ on 1,737 stocks. So `BARS` and Δ close per minute will keep showing this lag.
 - **Part 2:** the loader that plugs Dhan into the combined data must treat a fill bar as "no trade", like Kite's
   zero-volume bars (P185).
 

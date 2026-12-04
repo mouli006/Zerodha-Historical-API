@@ -34,7 +34,7 @@ AUCTION_FROM = "15:00"          # a last session bar in 15:00-15:28: the close c
 PRICE_REL, HALF_TICK = mp.PRICE_REL, mp.HALF_TICK      # 0.05 % of the price + half a 0.05 tick (Kite's rule)
 VOLUME_HIGH, VOLUME_LOW = md.VOLUME_HIGH, md.VOLUME_LOW  # session volume above bhav x 1.01 + 1 or below bhav x 0.5
 CHECKS = ["NOT_IN_DHAN", "EXTRA_SESSION", "MINUTE_EMPTY", "HIGHLOW_DIFF", "CLOSE_DIFF", "CLOSING_AUCTION",
-          "VOLUME_DIFF", "ZERO_VOLUME_FILL"]
+          "VOLUME_DIFF"]     # zero-volume fill bars are no label: they are counted in fill_rows (P247, fix round 2)
 BHAV_FIELDS = ["open", "high", "low", "close", "last", "volume"]
 COUNT_COLUMNS = ["minute_rows", "session_rows", "traded_rows", "fill_rows", "bars_outside"]
 DAY_COLUMNS = (["date", "symbol", "series", "isin", "dhan_id", "minute_rows", "session_rows", "traded_rows",
@@ -145,8 +145,6 @@ def day_row(frame, info, bhav, fetched_at="", run_id=""):
             labels.append("CLOSING_AUCTION" if AUCTION_FROM <= last < SESSION_TO else "CLOSE_DIFF")
         if not pd.isna(bv) and (sv > bv * VOLUME_HIGH + 1 or sv < bv * VOLUME_LOW):
             labels.append("VOLUME_DIFF")
-    if row["fill_rows"] > 0:
-        labels.append("ZERO_VOLUME_FILL")
     row["check"] = "|".join(c for c in CHECKS if c in labels) or "OK"
     return row
 
