@@ -64,6 +64,18 @@ fetches again the day candles stored before this rule (the 1-minute bars are nev
 - Run summary: `Update to T <weekday> (target day: why)`, then `Target day T: updated N stocks (X new days, P with a
   problem check), D deferred days (S stocks), U stored unconfirmed, ...` and the lists (at most 20 lines each). The CLI's
   last line shows the deferred days.
+- **Kite answered nothing for traded days (#272, P237: INTERARCH 26-27 Nov 2026).** When Kite sends no minute bars
+  and no day candle for every day from `last_day + 1` to T, `Runner.append` still counts the stock as already up to date
+  and stores nothing (`NO_NEW_DAYS`, `last_day` stays, so the next `update` asks the same days again: no retry change).
+  When the bhavcopy has traded days in that range (`traded_days`: a bhavcopy row with volume > 0; a day without a row,
+  such as a P65 Monday-only stock's other weekdays or a holiday, is not traded), it also logs `  SYM: Kite sent no
+  candles for <first>..<last traded day> (bhavcopy has N traded days); tried again next update`, counts it in the summary
+  (`U already up to date (M of them with no Kite answer for traded days)`, M a part of U, `kite_empty_stocks`), lists
+  the names after the deferred / unconfirmed lists (`kite_empty_text`, at most 20 lines) and writes a `KITE_EMPTY` row in
+  the progress db's `errors` table. `status` then lists the stock under "Failed" with kind `KITE_EMPTY` until an update
+  stores a newer day for it. The exit code is unchanged. Known gap, not changed here: when Kite answers some days but
+  skips a traded day before one it answers, that day is not stored and not asked again (`last_day` moves past it).
+  Tests: `tests/test_kite_empty_272.py`.
 
 ## `repair [--apply] [--limit N] [--speed 2.5]`
 1. **Selection** (`find_affected`, stored data only: every `days.parquet`, the progress db's `runs` and

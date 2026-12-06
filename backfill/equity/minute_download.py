@@ -221,6 +221,15 @@ def unfinished(inputs, bhav):
     return out
 
 
+def traded_days(bhav, a, b):
+    """The sorted dates a <= d <= b with a bhavcopy row of volume > 0 (bhav_of rows, or None): the days the stock
+    traded. A day without a row is not traded (#272)."""
+    if bhav is None or not len(bhav):
+        return []
+    v = pd.to_numeric(bhav["volume"], errors="coerce").fillna(0).to_numpy()
+    return sorted({d for d, x in zip(bhav["date"], v) if a <= d <= b and x > 0})
+
+
 def stamp():
     return f"{now_ist():%Y-%m-%d %H:%M:%S}"
 
@@ -1183,9 +1192,10 @@ class Runner:
                       "failed_chunks": 0, "rows": 0, "new_days": 0, "problem_days": 0, "stopped": False,
                       "auth": None, "started": time.monotonic(), "done": 0, "deferred_days": 0, "deferred_stocks": 0,
                       "unconfirmed_days": 0, "negative_volume_days": 0, "token_pass": 0, "token_refused": 0,
-                      "token_noref": 0, "token_frozen": 0, "token_accepted": 0}
+                      "token_noref": 0, "token_frozen": 0, "token_accepted": 0, "kite_empty_stocks": 0}
         self.token_lines = []                       # (symbol, line) of every full download and token decision
         self.deferred, self.unconfirmed = [], []     # (symbol, date, reason[, days held back])
+        self.kite_empty = []                        # (symbol, first, last traded day, traded days): Kite sent nothing
         self.priority = None
 
     def add(self, **kw):
@@ -1471,6 +1481,21 @@ class Runner:
                            last_day=iso(days["date"].iat[-1]) if len(days) else iso(item["last"]),
                            days=len(days), minute_rows=int(rows), bytes=size, built_at=stamp())
 
+    def warn_kite_empty(self, item, a, target):
+        """Kite sent no candles for a..target (#272): when the bhavcopy has traded days in it, one log line, the
+        kite_empty count and list, and a KITE_EMPTY errors row. Nothing is stored and last_day stays, as before."""
+        t = traded_days(self.calc.bhav_of(item["security_id"]), a, target)
+        if not t:
+            return
+        days = iso(t[0]) if len(t) == 1 else f"{iso(t[0])}..{iso(t[-1])}"
+        text = (f"{item['symbol']}: Kite sent no candles for {days} (bhavcopy has {len(t)} traded "
+                f"day{'' if len(t) == 1 else 's'}); tried again next update")
+        self.log(f"  {text}")
+        self.db.save_error(item["security_id"], item["token"], self.run_id, "KITE_EMPTY", text)
+        with self.lock:
+            self.kite_empty.append((item["symbol"], t[0], t[-1], len(t)))
+            self.stats["kite_empty_stocks"] += 1
+
     # daily update of one DONE stock
     def append(self, item, st, target):
         """The days after the stock's last stored day up to the target day (target_day, fixed for the run); deferred
@@ -1500,6 +1525,7 @@ class Runner:
         inputs_new = day_inputs(new.assign(run_id=self.run_id, fetched_at=fetched),
                                 lambda d: (self.run_id, fetched), {self.run_id: dayf})
         if inputs_new.empty:
+            self.warn_kite_empty(item, a, target)
             self.add(up_to_date=1)
             return "NO_NEW_DAYS"
         bhav = self.calc.bhav_of(sid)
@@ -1611,6 +1637,7 @@ class Runner:
         self.db.close()
         s["requests"], s["n429"] = self.limiter.requests, self.limiter.n429
         s["deferred"], s["unconfirmed"] = sorted(self.deferred), sorted(self.unconfirmed)
+        s["kite_empty"] = sorted(self.kite_empty)
         return s
 
 
@@ -1647,6 +1674,20 @@ def held_text(stats):
             lines.append(f"  {r[0]} {iso(r[1])}: {r[2]}{more}")
         if len(rows) > LIST_LINES:
             lines.append(f"  ... {len(rows) - LIST_LINES:,} more")
+    return lines
+
+
+def kite_empty_text(stats):
+    """The summary lines of the stocks Kite sent no candles for traded days (#272, at most LIST_LINES)."""
+    rows = stats.get("kite_empty") or []
+    if not rows:
+        return []
+    lines = [f"Kite sent no candles for traded days (not stored, the next update tries again): {len(rows):,}"]
+    for sym, first, last, n in rows[:LIST_LINES]:
+        days = iso(first) if first == last else f"{iso(first)}..{iso(last)}"
+        lines.append(f"  {sym} {days}: {n} traded day{'' if n == 1 else 's'}")
+    if len(rows) > LIST_LINES:
+        lines.append(f"  ... {len(rows) - LIST_LINES:,} more")
     return lines
 
 
@@ -1963,7 +2004,8 @@ def update(folder=None, kite=None, speed=SPEED, workers=WORKERS, now=None, log=p
         log(f"Target day {target}: updated {stats['updated']:,} stocks ({stats['new_days']:,} new days, "
             f"{stats['problem_days']:,} with a problem check), {stats['deferred_days']:,} deferred days "
             f"({stats['deferred_stocks']:,} stocks), {stats['unconfirmed_days']:,} stored unconfirmed, "
-            f"{stats['up_to_date']:,} already up to date, {stats['built']:,} full histories built, "
+            f"{stats['up_to_date']:,} already up to date ({stats['kite_empty_stocks']:,} of them with no Kite answer "
+            f"for traded days), {stats['built']:,} full histories built, "
             f"{stats['failed_stocks']:,} failed, token checks: {stats['token_pass']:,} passed, "
             f"{stats['token_refused']:,} refused, {stats['token_noref']:,} no reference.")
         if r.token_lines:
@@ -1976,6 +2018,8 @@ def update(folder=None, kite=None, speed=SPEED, workers=WORKERS, now=None, log=p
         toks["note"] = tc.notes(folder, matched)                # with this run's checks
         sm.write_csv(toks, os.path.join(out, "tokens.csv"))
         for line in held_text(stats):
+            log(line)
+        for line in kite_empty_text(stats):
             log(line)
         if stats["negative_volume_days"]:
             log(f"Days with minute bars of a negative volume (counted as 0, {NEGATIVE}): "
