@@ -144,10 +144,10 @@ def by_day(rows):
 
 # --- the calendar --------------------------------------------------------------------------------
 
-def test_repo_copy_is_used_without_a_data_copy_and_holds_the_19_dates_plus_the_next(tmp_path):
+def test_repo_copy_is_used_without_a_data_copy_and_holds_the_20_dates_plus_the_next(tmp_path):
     assert ss.path_of(str(tmp_path)) == ss.REPO_COPY
     df = ss.load_special_sessions(str(tmp_path))
-    assert len(df) == 20 and list(df.columns) == ss.COLUMNS and list(df["date"]) == sorted(df["date"])
+    assert len(df) == 21 and list(df.columns) == ss.COLUMNS and list(df["date"]) == sorted(df["date"])
     weekend = ss.weekend_dates(str(tmp_path))
     assert len(weekend) == 12 and SUN_NEXT in weekend   # the 11 sessions found, plus 2026-11-08
     assert set(df.loc[df["in_bhavcopy"] == "no", "date"]) == set(weekend)
@@ -156,11 +156,19 @@ def test_repo_copy_is_used_without_a_data_copy_and_holds_the_19_dates_plus_the_n
 
 @pytest.mark.parametrize("day, kind", [(date(2015, 11, 11), "MUHURAT"), (date(2020, 2, 1), "BUDGET_WEEKEND"),
                                        (date(2024, 1, 20), "SPECIAL_SATURDAY"), (date(2017, 7, 10), "OUTAGE"),
-                                       (date(2025, 10, 21), "MUHURAT"), (date(2026, 10, 27), None)])
+                                       (date(2025, 10, 21), "MUHURAT"), (date(2026, 10, 27), None),
+                                       (date(2021, 2, 24), "OUTAGE")])
 def test_session_kind_for_each_kind_and_an_ordinary_day(tmp_path, day, kind):
     assert ss.session_kind(day, str(tmp_path)) == kind
     assert ss.session_kind(day.isoformat(), str(tmp_path)) == kind
     assert ss.is_special(day, str(tmp_path)) is (kind is not None)
+
+
+def test_repo_row_for_the_2021_02_24_outage(tmp_path):
+    # NSE halt 11:40, normal market again 15:45-17:00: one row 09:15-17:00 (the file has one window per day)
+    df = ss.load_special_sessions(str(tmp_path))
+    row = df.loc[df["date"] == date(2021, 2, 24), ["kind", "start", "end", "in_bhavcopy"]].values.tolist()
+    assert row == [["OUTAGE", "09:15", "17:00", "yes"]]
 
 
 def test_data_copy_wins_over_the_repo_copy(tmp_path):

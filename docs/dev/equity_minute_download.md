@@ -16,7 +16,7 @@ Not part of `equity_update.py` (it needs a Kite sign-in); no dashboard UI.
 - **Size:** RELIANCE 373 rows per Kite day, ENERGYDEV 267, IPOs ~372. zstd parquet 17.7 / 12.5 bytes per row
   (1.66 / 0.85 MB per stock-year). All stocks: ~20-27 GB.
 - **Candle times:** 09:15..15:29 (375 bars); IPO listing day from 10:00 (330 bars); weekend sessions (Budget days,
-  2024 DR drills 09:15..12:29), Muhurat (60 evening bars), outages (2017-07-10 from 12:30, 2021-02-24 to 11:43). F&O
+  2024 DR drills 09:15..12:29), Muhurat (60 evening bars), outages (2017-07-10 from 12:30; 2021-02-24: most stocks end ~11:40, 108 also have 15:45-16:59). F&O
   stocks end at 15:14 (360 bars) from August 2026 (the closing auction); ENERGYDEV still ends at 15:29.
 - **Minute vs day:** the last minute close is not the day close (NSE's close is the average of the last 30 minutes;
   RELIANCE matches on 20 of 2,900 days), so the update keeps the day request. Summed minute volume is 0.5-1.5% below
@@ -198,7 +198,7 @@ Kite's minutes end at 15:14 and the official close (Kite's day candle = the bhav
 minute range. On those days **the last minute bar is not the close; backtests must take the close from the
 bhavcopy** (or Kite's day candle). The rule needs no F&O list (equity code imports no F&O module): the 15:14 end
 itself marks the stock. The window starts at 15:00 so that days cut short for other reasons stay CLOSE_DIFF: the
-2021-02-24 NSE outage (minutes to 11:43, 18 priority 1 days) and half-day sessions (12:29, 14:44; EXTRA_SESSION).
+2021-02-24 NSE outage (most stocks end ~11:40; 108 also have 15:45-16:59; 18 priority 1 days) and half-day sessions (12:29, 14:44; EXTRA_SESSION).
 Priority 1 (80 stocks): 77 stocks end at 15:14 from 2026-08-03 (ACC, SAMMAANCAP, ZEEL still end at 15:29); 517 of
 589 CLOSE_DIFF days became CLOSING_AUCTION.
 

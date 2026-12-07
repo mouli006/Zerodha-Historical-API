@@ -112,8 +112,9 @@ take no lock and check none, the same as the two existing loaders.
 - They may not run with a Kite update / download / fix-*, an ICICI download / plan / checks, or `equity_update.py`.
 
 ## Known limits and open points
-- **2021-02-24 (NSE outage, trading extended to 17:00)** is not in `manual_special_sessions.csv`, so its bars after
-  15:29 are trimmed with the default `regular_hours=True`. The calendar is not changed by this task.
+- **2021-02-24 (NSE outage, trading extended to 17:00)** is an OUTAGE row in `manual_special_sessions.csv`, so its
+  15:45-16:59 bars are kept with `regular_hours=True`.
+- On calendar days every bar is kept: there is no `start` / `end` trim yet (P256).
 - **KOVAI (S000322):** 434 days with Kite minutes and real volume (for example 3.44 M on 2017-11-03), but no NSE
   bhavcopy row from 2015-01-30 to 2021-08-04. They are NO_BHAV_ROW here. Whether the Kite token is wrong is a separate
   open point, with no handling here.

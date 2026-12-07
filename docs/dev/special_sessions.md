@@ -5,7 +5,10 @@ afternoon, sometimes on a Sunday), Union Budget weekends, special Saturdays, and
 This calendar is kept by hand, and `cm_bhav.py --special` fetches the weekend ones into the CM bhavcopy store.
 - Code: `backfill/equity/special_sessions.py` (the calendar, read only) and `cm_bhav.py --special [--apply]`
   (`backfill/cm_bhav.py`: `special_plan`, `check_special`, `run(special=True)`).
-- Nothing else reads the calendar yet. No minute row or label was changed (see "Later use").
+- Other readers today (all use only `date` and `kind`, none reads `start` / `end`): `minute_combined` (`session_kind`
+  in the day table; `load_minute_best` keeps bars outside 09:15-15:29 on a calendar day), the audit's `expected_days`
+  (adds the weekend dates), `cm_bhav.py --special` (weekend rows only), the ICICI `TOO_MANY_BARS` guard (skipped on
+  calendar days) and `minute_dayempty` (MUHURAT rows only). No stored minute row or label was changed (see "Later use").
 
 ## Why (found 27 Oct from the data, read only)
 - `cm_bhav.weekdays()` and `run()` asked NSE for Mon-Fri only, so the 11 weekend sessions are missing from the
@@ -39,14 +42,15 @@ This calendar is kept by hand, and `cm_bhav.py --special` fetches the weekend on
 | `evidence` | one line: bhavcopy trades vs. the 20-day median, Kite span, median bars, stock count |
 | `note` | free text |
 
-Rows (20):
+Rows (21):
 - **11 weekend sessions:**
   - BUDGET_WEEKEND: 2015-02-28, 2020-02-01, 2025-02-01, 2026-02-01;
   - MUHURAT: 2016-10-30, 2019-10-27, 2020-11-14, 2023-11-12;
   - SPECIAL_SATURDAY: 2024-01-20 (full day), 2024-03-02 and 2024-05-18 (09:15-12:30, 105 bars, so with a break).
 - **7 weekday Muhurat sessions:** 2015-11-11, 2017-10-19, 2018-11-07, 2021-11-04, 2022-10-24 and 2024-11-01
   (evenings), and 2025-10-21 (13:45-14:45).
-- **1 outage:** 2017-07-10.
+- **2 outages:** 2017-07-10 (late open 12:30) and 2021-02-24 (NSE halt 11:40, pre-open 15:30-15:38, normal market
+  15:45-17:00; one row 09:15-17:00, as the file has one window per day).
 - **2026-11-08:** a Muhurat Sunday, times to be announced by NSE.
 
 ## Loader (`backfill/equity/special_sessions.py`)
@@ -131,7 +135,7 @@ Rows (20):
 
 ## Tests (`tests/test_special_sessions.py`)
 - **The calendar:**
-  - the repo copy is used without a data copy (20 rows, 12 weekend dates incl. 2026-11-08), and the data copy wins;
+  - the repo copy is used without a data copy (21 rows, 12 weekend dates incl. 2026-11-08), and the data copy wins;
   - `session_kind` for each kind, a date string, an ordinary day giving `None`, and `is_special`;
   - each validation error, naming the file.
 - **The dry run** (a fake `CmClient` session on the cm_bhav fixtures re-dated to a Saturday before the UDiFF switch
