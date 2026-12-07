@@ -8,7 +8,7 @@ date,weekday,kind,start,end,in_bhavcopy,evidence,note
 2019-10-27,Sun,MUHURAT,18:15,19:15,no,Kite 1369 stocks 18:15-19:14 (median 58 bars); no bhavcopy row; all EXTRA_SESSION,
 2020-02-01,Sat,BUDGET_WEEKEND,09:15,15:30,no,Kite 1399 stocks 09:15-15:29 (median 292 bars); no bhavcopy row; all EXTRA_SESSION,Union Budget Saturday
 2020-11-14,Sat,MUHURAT,18:15,19:15,no,Kite 1460 stocks 18:15-19:14 (median 60 bars); no bhavcopy row; all EXTRA_SESSION,
-2021-02-24,Wed,OUTAGE,09:15,17:00,yes,Kite 1493 stocks with minutes (108 of them 15:45-16:59); ICICI 103 stocks to ~11:42 (38 with one bar at 17:10-17:11),NSE halt 11:40; pre-open 15:30-15:38; normal market 15:45-17:00 (news + NSE tweet; NSE circular not read)
+2021-02-24,Wed,OUTAGE,09:15,17:00,yes,Kite 1493 stocks with minutes (108 of them 15:45-16:59); ICICI 103 stocks to ~11:42 (38 with 41 late bars 17:00-17:28 after the close: 35 x 1 bar and 3 x 2 bars; 0 duplicates),NSE halt 11:40; pre-open 15:30-15:38; normal market 15:45-17:00 (news + NSE tweet; NSE circular not read)
 2021-11-04,Thu,MUHURAT,18:15,19:15,yes,bhav EQ trades 6.44 M vs 20-day median 25.57 M (0.25); Kite 1596 stocks 18:15-19:14 (median 60 bars),
 2022-10-24,Mon,MUHURAT,18:15,19:15,yes,bhav EQ trades 5.59 M vs 20-day median 17.67 M (0.32); Kite 1739 stocks 18:15-19:14 (median 60 bars),
 2023-11-12,Sun,MUHURAT,18:15,19:15,no,Kite 1874 stocks 18:15-19:14 (median 60 bars); no bhavcopy row; all EXTRA_SESSION,
