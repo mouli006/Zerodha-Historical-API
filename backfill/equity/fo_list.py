@@ -11,6 +11,7 @@ symbol (TckrSymb). A day without a readable list keeps CLOSE_DIFF, gets one warn
 import glob
 import io
 import os
+import threading
 import zipfile
 from datetime import date, datetime
 
@@ -27,12 +28,14 @@ FOLDER_KEYS = ("FNO_RAW_KITE", "FNO_RAW_DHAN", "KITE_DATA_DIR")   # the only .en
 VARIANTS = ("with", "without")
 
 _state = {"log": print, "env": None, "cache": {}, "missing": set()}
+_lock = threading.RLock()               # the cache and the missing days, shared by Kite's worker threads
 
 
 def begin(log=print, env=None):
     """A run starts: forget the lists read before and the missing days; log: where the warning lines go; env: the
     settings to use (an already loaded .env, or a dict naming FNO_RAW_KITE / FNO_RAW_DHAN), else config.load_env()."""
-    _state.update(log=log, env=env, cache={}, missing=set())
+    with _lock:
+        _state.update(log=log, env=env, cache={}, missing=set())
 
 
 def as_day(x):
@@ -82,24 +85,29 @@ def read_stf(path):
 
 
 def fo_stocks(day):
-    """The day's F&O stocks (frozenset of NSE symbols) from the first readable stored F&O bhavcopy, or None."""
+    """The day's F&O stocks (frozenset of NSE symbols) from the first readable stored F&O bhavcopy, or None. Thread
+    safe: Kite's update derives in 2 worker threads; a day is read once, under the lock, and cached only when read."""
     day = as_day(day)
-    cache = _state["cache"]
-    if day not in cache:
-        cache[day] = None
-        for p in bhav_zips(day):
-            s = read_stf(p)
-            if s:
-                cache[day] = s
-                break
-    return cache[day]
+    with _lock:
+        cache = _state["cache"]
+        if day not in cache:
+            found = None
+            for p in bhav_zips(day):
+                s = read_stf(p)
+                if s:
+                    found = s
+                    break
+            cache[day] = found
+        return cache[day]
 
 
 def warn_missing(day):
-    if day not in _state["missing"]:
+    with _lock:
+        if day in _state["missing"]:
+            return
         _state["missing"].add(day)
-        _state["log"](f"WARNING: F&O stock list missing for {day} (no readable NSE F&O bhavcopy in the F&O raw "
-                      "folders): its closes stay CLOSE_DIFF")
+    _state["log"](f"WARNING: F&O stock list missing for {day} (no readable NSE F&O bhavcopy in the F&O raw "
+                  "folders): its closes stay CLOSE_DIFF")
 
 
 def auction_rows(dates, symbols, last_bars):

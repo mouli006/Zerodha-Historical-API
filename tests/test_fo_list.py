@@ -140,3 +140,30 @@ def test_missing_list_warned_once_and_counted(fo_env):
     assert fl.missing_text() == "F&O list missing: 2 days (2026-12-07, 2026-12-08): their closes stay CLOSE_DIFF"
     fl.begin(fo_env["lines"].append, fo_env["env"])
     assert fl.missing_text() == ""                                             # a new run starts at 0
+
+
+def test_two_worker_threads_read_the_list_once(fo_env, monkeypatch):
+    """Kite's update derives in 2 worker threads: a thread asking while the other reads the zip waits for the list;
+    it never sees an empty placeholder (a false CLOSE_DIFF and a false 'list missing')."""
+    import threading
+    import time
+    write_fo_zip(fo_env["kite"], NEW, ["RELIANCE"])
+    real, reads = fl.read_stf, []
+
+    def slow(path):
+        reads.append(path)
+        time.sleep(0.3)
+        return real(path)
+    monkeypatch.setattr(fl, "read_stf", slow)
+    got = [None, None]
+
+    def ask(k):
+        got[k] = fl.auction_rows([NEW], ["RELIANCE"], np.array(["15:29"], dtype=object))[0]
+    t = [threading.Thread(target=ask, args=(k,)) for k in (0, 1)]
+    t[0].start()
+    time.sleep(0.05)
+    t[1].start()
+    for x in t:
+        x.join()
+    assert got == [True, True] and len(reads) == 1
+    assert fl.missing_days() == [] and fo_env["lines"] == []
