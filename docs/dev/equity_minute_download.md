@@ -17,7 +17,8 @@ Not part of `equity_update.py` (it needs a Kite sign-in); no dashboard UI.
   (1.66 / 0.85 MB per stock-year). All stocks: ~20-27 GB.
 - **Candle times:** 09:15..15:29 (375 bars); IPO listing day from 10:00 (330 bars); weekend sessions (Budget days,
   2024 DR drills 09:15..12:29), Muhurat (60 evening bars), outages (2017-07-10 from 12:30; 2021-02-24: most stocks end ~11:40, 108 also have 15:45-16:59). F&O
-  stocks end at 15:14 (360 bars) from August 2026 (the closing auction); ENERGYDEV still ends at 15:29.
+  stocks end at 15:14 (360 bars) from August 2026 to 2026-12-04 (the closing auction); ENERGYDEV still ends at 15:29.
+  From 2026-12-07 F&O stocks trade to 15:29 again (375 bars; auction 15:30-15:40, no minute bars).
 - **Minute vs day:** the last minute close is not the day close (NSE's close is the average of the last 30 minutes;
   RELIANCE matches on 20 of 2,900 days), so the update keeps the day request. Summed minute volume is 0.5-1.5% below
   the day's (median), down to 15-27% on some days (pre-open and closing-session trades). High / low are mostly
@@ -178,7 +179,7 @@ reading the 12 year files), `Calc` grouped it again, and a build held all of a s
 
 ## Checks (per day; tolerance 0.05% + half of Kite's rounding unit)
 `OK`, `CLOSE_DIFF` (the day close outside the scaled minute low..high), `CLOSING_AUCTION` (the same, on a day whose
-last minute bar is in 15:00..15:28), `HIGHLOW_DIFF` (the scaled minute high above
+last minute bar is in 15:00..15:28 up to 2026-12-04, or of a stock in that day's F&O list from 2026-12-07), `HIGHLOW_DIFF` (the scaled minute high above
 the day high, or the low below the day low; a wider day range is normal), `VOLUME_DIFF` (scaled minute volume >
 day x 1.01 + 1 or < day x 0.5), `CANDLE_UNCONFIRMED` (set by `update` only, on a day stored after the deferral cap whose Kite day volume is still the
 summed minute volume; never derived, `checks` keeps it: docs/dev/equity_minute_finished_days.md), `NEGATIVE_VOLUME`
@@ -201,6 +202,22 @@ itself marks the stock. The window starts at 15:00 so that days cut short for ot
 2021-02-24 NSE outage (most stocks end ~11:40; 108 also have 15:45-16:59; 18 priority 1 days) and half-day sessions (12:29, 14:44; EXTRA_SESSION).
 Priority 1 (80 stocks): 77 stocks end at 15:14 from 2026-08-03 (ACC, SAMMAANCAP, ZEEL still end at 15:29); 517 of
 589 CLOSE_DIFF days became CLOSING_AUCTION.
+
+**Second era, from 2026-12-07 (P257).** NSE now trades the F&O stocks continuously to 15:29 and closes them in an
+auction 15:30-15:40, so their minutes end at 15:29 like every other stock and the last bar no longer marks them
+(Mon 7: Kite CLOSE_DIFF 28, Dhan 213). Rule (`backfill/equity/fo_list.py`, one helper for Kite, ICICI and Dhan):
+- days up to 2026-12-04: unchanged (the last bar in [15:00, 15:29));
+- days from 2026-12-07: a close outside the minute range is `CLOSING_AUCTION` when the stock is in **that day's F&O
+  stock list**, else `CLOSE_DIFF`. The list is the `STF` rows (`TckrSymb`) of the NSE F&O bhavcopy that the evening F&O
+  download stores under the F&O raw folders (`.env` `FNO_RAW_KITE`, then `FNO_RAW_DHAN`, via `config.fno_raw_dir`:
+  `*_FnO_1min*/<day>_*/bhavcopy/BhavCopy_NSE_FO_*_<yyyymmdd>_F_0000.csv.zip`). The zip is only read (no F&O module
+  imported). Its STF rows carry no ISIN, so the match is by symbol (Mon 7: 218 symbols).
+- a day from 2026-12-07 without a readable list keeps `CLOSE_DIFF`, prints one `WARNING: F&O stock list missing for
+  <day> …` line and is counted in the run summary (`F&O list missing: N days (…)`; `update`, `checks`, ICICI
+  `download` / `checks --rederive`, Dhan `update`). Never guessed. Run the Kite / Dhan update after the evening F&O
+  download, or re-derive later.
+A DAY_EMPTY day borrows only from a "good" day; an auction day counts as good in both eras.
+Labels already stored for 2026-12-07 are not changed by this rule: re-labelling them is a separate step (`checks`).
 
 **`checks [--apply]`** (offline) re-derives every built stock's days from its stored `days.parquet` input columns
 with `Calc.derive` (as `update` does) and relabels them with the current rules. Only `check` may change: a stock where
@@ -280,7 +297,8 @@ high / close / volume days, a token error, a failing chunk, Ctrl+C, 429s, a whol
 runs and the update day with a new listing and a changed token. `backfill.fetch.STOP` is replaced by `FastStop` (no
 back-off wait). Also: 4 workers (every chunk once, the same files as 2 workers, 5 refused), `SharedLimiter` from 4
 threads (one spacing, halved on 429), the CLOSING_AUCTION window (15:14 / 15:00 yes; 15:29, 14:59, 11:43 no; a close
-inside the range stays OK), `checks` dry run (writes nothing) / apply (only `check` changes, summary first date) /
+inside the range stays OK; from 2026-12-07 the day's F&O list: listed / not listed / list missing, the DAY_EMPTY
+good source; `tests/test_fo_list.py` for the helper), `checks` dry run (writes nothing) / apply (only `check` changes, summary first date) /
 refusal when another column differs / stale cache / lock.
 `tests/test_equity_minute_fixes.py` (the same world; `FixKite` drops stocks from the list, lists them as `SYM-BE`,
 answers old tokens with `InputException`, has tokens without day candles, shifted prices and BIG's zero bars): error

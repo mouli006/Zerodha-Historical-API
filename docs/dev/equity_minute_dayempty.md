@@ -59,7 +59,8 @@ no conversion of its own, so `Calc.derive` (`backfill/equity/minute_download.py`
      the multiplier gave ~400 labels instead of the 30 Oct discovery's 631, so it was not used;
    - **HIGHLOW_DIFF** when the loaded high is above the bhav high + tol or the loaded low is below the bhav low − tol;
    - **CLOSE_DIFF** when the bhav close is outside [loaded low − tol, loaded high + tol], or **CLOSING_AUCTION** when
-     the last bar is in [15:00, 15:29), as on normal days;
+     the last bar is in [15:00, 15:29) (days up to 2026-12-04) or the stock is in that day's F&O list (from
+     2026-12-07, `fo_list.auction_rows`), as on normal days;
    - the labels come after DAY_EMPTY in `CHECKS` order; the note keeps `converted as <date>`.
 4. Every command that derives uses the rule: `update` (a new DAY_EMPTY day; stored rows are never re-derived),
    `checks`, `repair`, `fix-negative-volume`, `fix-zero-padding`, `fix-rescale`.

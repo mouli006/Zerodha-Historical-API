@@ -751,6 +751,7 @@ python equity_minute.py update                      # then: minutes up to the pr
 open / close (`df.attrs["clean"]` counts the fixes); `clean=False` returns the bars exactly as stored.
 - `--workers` takes 1 to 4 (default 2); all workers share the one `--speed` limit, so more workers only help while Kite is slow to answer.
 - From 2026-08-03 F&O stocks' minutes end at 15:14 (NSE's closing auction); days whose official close is outside the minute range are labelled `CLOSING_AUCTION`. On those days the last minute bar is not the close: backtests must take the close from the bhavcopy.
+- From 2026-12-07 F&O stocks trade to 15:29 and close in an auction 15:30-15:40: a close outside the minute range is `CLOSING_AUCTION` when the stock is in that day's F&O list (the stock futures of the NSE F&O bhavcopy saved by the evening F&O download), else `CLOSE_DIFF`. A day without that file stays `CLOSE_DIFF` and the run prints `F&O list missing: N days`: run the equity updates after the evening F&O download.
 - A stock whose download failed (a new Kite token, Kite listing it only as `SYMBOL-BE`, or gone from Kite's list):
   run `python equity_minute.py retoken` (a dry run that shows each stock and a 2% price check), then `--apply` and
   `download` again. Stocks Kite no longer lists become `NO_KITE_DATA`: they are skipped, listed in

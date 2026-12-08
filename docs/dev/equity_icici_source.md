@@ -275,7 +275,7 @@ ICICI's day candle is built from its own minutes, so the scaled minutes are chec
 | `SHORT_DAY` | a daytime session whose first bar is after 10:00 or whose last bar is before 15:00 (an evening session from 16:00 is not short) |
 | `HIGHLOW_DIFF` | scaled `session_high` (09:15-15:29 bars) above the bhav high, or `session_low` below the bhav low |
 | `CLOSE_DIFF` | the bhav close outside the scaled `session_low .. session_high` |
-| `CLOSING_AUCTION` | the same, with the last bar in 15:00..15:28 (Kite's rule; the official close is the bhavcopy close) |
+| `CLOSING_AUCTION` | the same, with the last bar in 15:00..15:28 up to 2026-12-04, or the stock in that day's F&O list from 2026-12-07 (Kite's rule, `fo_list.auction_rows`; the official close is the bhavcopy close) |
 | `VOLUME_DIFF` | minute volume x level above bhav x 1.01 + 1 or below bhav x 0.5 |
 | `SCALE_STEP` | a level step with no corporate action within 5 trading days (`minute_download.corporate_actions`) |
 | `MIXED_SERIES` / `DUPLICATE_MINUTE` | see "Answer guard" |

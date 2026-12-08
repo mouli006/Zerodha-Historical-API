@@ -20,6 +20,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 import config
+from backfill.equity import fo_list as fl
 from backfill.equity import minute_download as md
 from backfill.equity import minute_plan as mp
 from backfill.equity import minute_store as ms
@@ -30,7 +31,9 @@ DATA = "data"
 DAYS_FILE = ms.DAYS_FILE
 MINUTE_COLUMNS = ms.MINUTE_COLUMNS
 SESSION_FROM, SESSION_TO = "09:15", "15:29"
-AUCTION_FROM = "15:00"          # a last session bar in 15:00-15:28: the close came from the closing auction
+AUCTION_FROM = fl.OLD_FROM      # up to 2026-12-04 a last session bar in 15:00-15:28: the close came from the closing
+#                                 auction (F&O stocks end at 15:14); from 2026-12-07 (F&O stocks trade to 15:29, auction
+#                                 15:30-15:40): the stock is in that day's F&O list (fo_list.auction_rows)
 PRICE_REL, HALF_TICK = mp.PRICE_REL, mp.HALF_TICK      # 0.05 % of the price + half a 0.05 tick (Kite's rule)
 VOLUME_HIGH, VOLUME_LOW = md.VOLUME_HIGH, md.VOLUME_LOW  # session volume above bhav x 1.01 + 1 or below bhav x 0.5
 CHECKS = ["NOT_IN_DHAN", "EXTRA_SESSION", "MINUTE_EMPTY", "HIGHLOW_DIFF", "CLOSE_DIFF", "CLOSING_AUCTION",
@@ -142,7 +145,8 @@ def day_row(frame, info, bhav, fetched_at="", run_id=""):
             labels.append("HIGHLOW_DIFF")
         if off(sc, row["bhav_last"]):
             last = s["ts"].iloc[-1].strftime("%H:%M")
-            labels.append("CLOSING_AUCTION" if AUCTION_FROM <= last < SESSION_TO else "CLOSE_DIFF")
+            auction = fl.auction_rows([info["date"]], [info["symbol"]], np.array([last], dtype=object))[0]
+            labels.append("CLOSING_AUCTION" if auction else "CLOSE_DIFF")
         if not pd.isna(bv) and (sv > bv * VOLUME_HIGH + 1 or sv < bv * VOLUME_LOW):
             labels.append("VOLUME_DIFF")
     row["check"] = "|".join(c for c in CHECKS if c in labels) or "OK"

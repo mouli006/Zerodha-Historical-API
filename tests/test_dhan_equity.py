@@ -672,3 +672,75 @@ def test_compare_dclose_traded_in_both_only(world):
     assert float(r["dclose_max_pct"]) == 0 and float(r["dclose_median_pct"]) == 0   # the fill minute is not compared
     assert (r["only_kite_traded"], r["only_dhan_traded"], r["kite_traded"]) == (1, 0, 76)
     assert "BARS" not in r["flags"]
+
+
+# ---- P257: CLOSING_AUCTION from 2026-12-07 by the day's F&O list (backfill/equity/fo_list.py) ----
+
+from backfill.equity import fo_list as fl                                       # noqa: E402
+from tests.test_fo_list import fo_env, write_fo_zip                             # noqa: E402,F401
+
+D7, D8 = date(2026, 12, 7), date(2026, 12, 8)
+
+
+def auction_bhav(c):
+    """The bhavcopy row of candles c whose LAST came from the closing auction (0.4 % off the last bar)."""
+    return {"open": c[0]["open"], "high": max(x["high"] for x in c), "low": min(x["low"] for x in c),
+            "close": round(c[-1]["close"] * 1.004, 2), "last": round(c[-1]["close"] * 1.004, 2),
+            "volume": 100 * len(c) + 500}
+
+
+def test_labels_auction_by_fo_list_from_2026_12_07(fo_env):
+    write_fo_zip(fo_env["kite"], D7, ["RELI"])
+    # (a) before 2026-12-07: the last bar decides, no list read
+    old = candles(D1, 360, 1500.0)
+    assert ds.day_row(ds.minute_frame(old), info("RELI"), auction_bhav(old))["check"] == "CLOSING_AUCTION"
+    full = candles(D1, 375, 1500.0)
+    assert ds.day_row(ds.minute_frame(full), info("RELI"), auction_bhav(full))["check"] == "CLOSE_DIFF"
+    # (b) from 2026-12-07: listed, 375 bars to 15:29, LAST off -> CLOSING_AUCTION
+    c = candles(D7, 375, 1500.0)
+    row = ds.day_row(ds.minute_frame(c), info("RELI", D7), auction_bhav(c))
+    assert (row["check"], row["last_bar"], row["session_rows"]) == ("CLOSING_AUCTION", "15:29", 375)
+    # (c) not listed -> CLOSE_DIFF
+    c = candles(D7, 375, 100.0)
+    assert ds.day_row(ds.minute_frame(c), info("SMALL", D7), auction_bhav(c))["check"] == "CLOSE_DIFF"
+    assert ds.day_row(ds.minute_frame(c), info("SMALL", D7), bhav_of(D7, "SMALL"))["check"] == "OK"
+    # (d) no list for the day -> CLOSE_DIFF, one warning, counted
+    c = candles(D8, 375, 1500.0)
+    assert ds.day_row(ds.minute_frame(c), info("RELI", D8), auction_bhav(c))["check"] == "CLOSE_DIFF"
+    assert ds.day_row(ds.minute_frame(c), info("RELI", D8), auction_bhav(c))["check"] == "CLOSE_DIFF"
+    assert [str(D8) in str(x) for x in fo_env["lines"]] == [True]
+    assert fl.missing_days() == [D8]
+
+
+def fo_world(tmp_path, name, listed):
+    """A Dhan world whose newest bhavcopy day is Mon 2026-12-07, a settings file naming a fake F&O raw folder (with
+    the day's F&O bhavcopy listing `listed`, or none)."""
+    folder = str(tmp_path / name)
+    sids = build_world(folder, days=(D1, D7))
+    env_dir = tmp_path / f"{name}_env"
+    env_dir.mkdir()
+    raw = str(tmp_path / f"{name}_fno")
+    with open(env_dir / dc.ENV_FILE, "w", encoding="utf-8") as f:
+        f.write(f"FNO_RAW_KITE={raw}\n")
+    if listed is not None:
+        write_fo_zip(raw, D7, listed)
+    return folder, sids, str(env_dir)
+
+
+def test_update_end_block_counts_missing_fo_list(tmp_path):
+    now = datetime(2026, 12, 7, 21, 30, tzinfo=IST)
+    folder, sids, env_dir = fo_world(tmp_path, "listed", ["RELI"])
+    lines = []
+    res = run(folder, now=now, env_dir=env_dir, log=lines.append)
+    assert res["exit"] == 0 and res["stats"]["target"] == "2026-12-07" and res["stats"]["fo_missing"] == ""
+    assert ds.read_days(ds.out_dir(folder), sids["RELI"]).iloc[0]["check"] == "CLOSING_AUCTION"
+    assert not any("F&O list missing" in str(x) for x in lines)
+    folder, sids, env_dir = fo_world(tmp_path, "missing", None)
+    lines = []
+    res = run(folder, now=now, env_dir=env_dir, log=lines.append)
+    assert ds.read_days(ds.out_dir(folder), sids["RELI"]).iloc[0]["check"] == "CLOSE_DIFF"
+    text = "\n".join(map(str, lines))
+    assert "WARNING: F&O stock list missing for 2026-12-07" in text
+    assert "F&O list missing: 1 days (2026-12-07): their closes stay CLOSE_DIFF" in du.end_lines(res["stats"])
+    assert text.count("F&O list missing: 1 days") == 1
+    fl.begin()

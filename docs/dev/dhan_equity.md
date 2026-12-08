@@ -27,7 +27,8 @@ needed (endpoint, token rule, candle arrays, error map) are copied into `dhan_cl
 
 **Fresh days (fetched the same evening)**
 - Prices are raw: high and low equal the bhavcopy, and Dhan equals Kite bar by bar.
-- F&O stocks have 360 bars, 09:15-15:14 (the closing auction starts at 15:15). Other stocks have 375 bars.
+- F&O stocks have 360 bars, 09:15-15:14 (the closing auction starts at 15:15), up to 2026-12-04. From 2026-12-07
+  they have 375 bars to 15:29 (auction 15:30-15:40, no bars). Other stocks have 375 bars.
 
 **Older days**
 - Splits and bonuses are adjusted.
@@ -167,7 +168,7 @@ two writes) are replaced at the next run.
 | `MINUTE_EMPTY` | bhavcopy volume > 0 and no session bar |
 | `HIGHLOW_DIFF` | session high or low off the bhavcopy HIGH / LOW by more than 0.05 % + ₹0.025 (Kite's `PRICE_REL` / `HALF_TICK`) |
 | `CLOSE_DIFF` | last session close off the bhavcopy LAST by more than the same tolerance |
-| `CLOSING_AUCTION` | the same, but the last session bar is in 15:00-15:28 (F&O stocks end 15:14) |
+| `CLOSING_AUCTION` | the same, but up to 2026-12-04 the last session bar is in 15:00-15:28 (F&O stocks end 15:14); from 2026-12-07 the stock is in that day's F&O list (STF rows of the stored NSE F&O bhavcopy; no list: `CLOSE_DIFF`, a warning line and `F&O list missing: N days` in the end block). See docs/dev/equity_minute_download.md "Second era" |
 | `VOLUME_DIFF` | session volume above bhavcopy × 1.01 + 1 or below bhavcopy × 0.5 (Kite's limits) |
 
 Fill bars are no label: they show as `fill_rows` in `days.parquet` and `fill_bars` in `compare` (a label would mark

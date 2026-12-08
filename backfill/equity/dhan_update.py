@@ -22,6 +22,7 @@ from backfill.cm_bhav import store_dir
 from backfill.equity import dhan_client as dc
 from backfill.equity import dhan_scrip as dsc
 from backfill.equity import dhan_store as ds
+from backfill.equity import fo_list as fl
 from backfill.equity import minute_plan as mp
 from backfill.equity import minute_store as ms
 from backfill.equity import security_master as sm
@@ -190,6 +191,7 @@ def update(folder=None, root=None, target=None, dry_run=False, speed=dc.SPEED, r
     if not 0 < speed <= dc.MAX_SPEED:
         raise DhanUpdateError(f"--speed must be more than 0 and at most {dc.MAX_SPEED}")
     env = dc.read_env(env_dir)
+    fl.begin(log, {k: env[k] for k in fl.FOLDER_KEYS if env.get(k)})   # the F&O list (P257): folder keys only
     folder = folder or config.equity_data_dir(env)
     check_folder("--folder", folder)
     root = root or ds.out_dir(folder)
@@ -259,7 +261,8 @@ def update(folder=None, root=None, target=None, dry_run=False, speed=dc.SPEED, r
         lock.release()
     stats.update(universe=len(universe), not_stock=ucounts["not_stock"], unknown_isin=ucounts["unknown_isin"],
                  matched=n_match[dsc.ISIN], not_in_dhan=n_match[dsc.NOT_IN_DHAN], ambiguous=n_match[dsc.AMBIGUOUS],
-                 already_stored=len(stored) if not refetch else 0, target=target.isoformat())
+                 already_stored=len(stored) if not refetch else 0, target=target.isoformat(),
+                 fo_missing=fl.missing_text())
     for line in end_lines(stats):
         log(line)
     code = 3 if stats["stop"] else (1 if stats["failed"] else 0)
@@ -346,6 +349,8 @@ def end_lines(s):
            f"NOT_IN_DHAN rows written {s['not_in_dhan_rows']:,}; calls {s['calls']:,}, 429s {s['n429']:,}, "
            f"{s['seconds']:,.0f} seconds",
            "Labels: " + (", ".join(f"{k} {v:,}" for k, v in sorted(s["labels"].items())) or "none")]
+    if s.get("fo_missing"):
+        out.append(s["fo_missing"])
     if s["replaced_bars"]:
         out.append(f"Old bars replaced (--refetch, archived first; or left without a row by a stopped run): "
                    f"{s['replaced_bars']:,}")

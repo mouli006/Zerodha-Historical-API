@@ -780,3 +780,55 @@ def test_plan_dry_run_shows_the_partly_done_stock(world, monkeypatch):
     assert a["old_needed"] == a["new_needed"] == 51 and 0 < a["left_old"] == a["left_new"] < 51
     assert a["old_pos"] == a["new_pos"] == 1
     assert pv["refetch"] == [] and "partly done" in pv["text"]
+
+
+# ---- P257: CLOSING_AUCTION from 2026-12-07 by the day's F&O list (backfill/equity/fo_list.py) ----
+
+from backfill.equity import fo_list as fl                                       # noqa: E402
+from tests.test_fo_list import fo_env, write_fo_zip                             # noqa: E402,F401
+
+
+def close_off_example(last_bar, k=15):
+    """example()'s 20 days at one scale; on day k the bhavcopy close is above the minutes (an auction close)."""
+    days = list(DAYS[:20])
+    rows, dcs, bhav = [], [], []
+    for i, d in enumerate(days):
+        bh, bl, bc, bv = 110.0 + i, 90.0 + i, 100.0 + i, 10000
+        rows.append({"date": d, "minute_rows": 375, "bars_outside": 0, "first_bar": "09:15",
+                     "last_bar": last_bar if i == k else "15:29", "minute_open": bc, "minute_high": bh,
+                     "minute_low": bl, "minute_close": bc, "minute_volume": bv, "fetched": True,
+                     "before_start": False, "fetched_at": "2015-06-01 10:00:00", "run_id": "r"})
+        dcs.append({"date": d, "open": bc, "high": bh, "low": bl, "close": bc, "volume": bv})
+        bhav.append({"date": d, "symbol": "EX", "series": "EQ", "open": bc, "high": bh, "low": bl,
+                     "close": bh + 2.0 if i == k else bc, "volume": bv})
+    factors = pd.DataFrame({"security_id": ["S9"], "from_date": [days[0]], "to_date": [days[-1]], "factor": [1.0]})
+    return idl.derive(pd.DataFrame(rows), pd.DataFrame(dcs), pd.DataFrame(bhav), factors, "S9").iloc[k]["check"]
+
+
+def test_icici_closing_auction_by_era(fo_env, monkeypatch):
+    def label(bar, new_from, listed):
+        monkeypatch.setattr(fl, "CAS_NEW_FROM", new_from)
+        fl.begin(fo_env["lines"].append, fo_env["env"])
+        if os.path.isdir(fo_env["kite"]):
+            shutil.rmtree(fo_env["kite"])
+        if listed is not None:
+            write_fo_zip(fo_env["kite"], DAYS[15], listed)
+        return close_off_example(bar)
+
+    assert label("15:14", DAYS[16], None) == "CLOSING_AUCTION"           # (a) before the new era: the window
+    assert label("15:29", DAYS[16], ["EX"]) == "CLOSE_DIFF"
+    assert label("15:29", DAYS[15], ["EX"]) == "CLOSING_AUCTION"         # (b) listed
+    assert label("15:29", DAYS[15], ["OTHER"]) == "CLOSE_DIFF"           # (c) not listed
+    fo_env["lines"].clear()
+    assert label("15:29", DAYS[15], None) == "CLOSE_DIFF"                # (d) no list: never guessed
+    assert sum(str(DAYS[15]) in str(x) for x in fo_env["lines"]) == 1
+    assert fl.missing_days()[0] == DAYS[15]
+
+
+def test_rederive_counts_missing_fo_lists(done_copy, fo_env, monkeypatch):
+    monkeypatch.setattr(fl, "CAS_NEW_FROM", DAYS[40])
+    monkeypatch.setattr(fl, "roots", lambda: [os.path.join(fo_env["kite"], "with_zero_volume")])
+    lines = []
+    idl.rederive(done_copy, log=lambda *a, **k: lines.append(" ".join(map(str, a))))
+    miss = [x for x in lines if x.startswith("F&O list missing: ")]
+    assert len(miss) == 1 and DAYS[40].isoformat() in miss[0]

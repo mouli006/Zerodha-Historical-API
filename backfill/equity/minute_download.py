@@ -45,6 +45,7 @@ from kiteconnect import exceptions as kex
 import config
 from backfill.equity import adjustments as adj
 from backfill.equity import exits as ex
+from backfill.equity import fo_list as fl
 from backfill.equity import index_membership as im
 from backfill.equity import minute_plan as mp
 from backfill.equity import minute_store as ms
@@ -78,8 +79,10 @@ ACTION_DAYS = 5                  # a scale step with a corporate action within 5
 EMPTY_SHARE = 0.5                # a date more than half of 10+ downloaded stocks with a day candle have no minutes
 EMPTY_MIN = 10                   # ... for is one market-wide minute_empty_days row
 PROGRESS_EVERY = 10
-AUCTION_FROM, AUCTION_TO = "15:00", "15:29"   # CLOSING_AUCTION: the last minute bar in [15:00, 15:29) (F&O stocks end
-#                                               at 15:14 from 2026-08-03; the 2021-02-24 outage ended 11:43)
+AUCTION_FROM, AUCTION_TO = fl.OLD_FROM, fl.OLD_TO   # CLOSING_AUCTION up to 2026-12-04: the last minute bar in
+#                                               [15:00, 15:29) (F&O stocks end at 15:14 from 2026-08-03; the 2021-02-24
+#                                               outage ended 11:43). From 2026-12-07 (F&O stocks trade to 15:29, auction
+#                                               15:30-15:40): the stock is in that day's F&O list (fo_list.auction_rows)
 CHECKS = ["EXTRA_SESSION", "DAY_EMPTY", "MINUTE_EMPTY", "HIGHLOW_DIFF", "CLOSE_DIFF", "CLOSING_AUCTION", "VOLUME_DIFF",
           "NEGATIVE_VOLUME", "SCALE_STEP", "CANDLE_UNCONFIRMED"]
 NEGATIVE = "NEGATIVE_VOLUME"     # minute bars with a negative volume (Kite garbage, e.g. INT64_MIN): counted as 0
@@ -120,7 +123,8 @@ PART0_FINDINGS = """Part 0 findings (Kite, 2026-10-19; see docs/dev/equity_minut
   volume is 0.5-1.5% below the day volume (pre-open / closing session), up to 15-27% on some days.
 - Kite's minute and day histories are not always on one scale: RELIANCE day / minute = 1.00945 until 2020-05-13.
 - Kite has minutes without a day candle (Muhurat 2017-10-19, 2018-11-07; ENERGYDEV 2018-12) and day candles
-  without minutes (2016-01-01). F&O stocks end at 15:14 from August 2026 (closing auction: CLOSING_AUCTION)."""
+  without minutes (2016-01-01). F&O stocks end at 15:14 from August 2026 to 2026-12-04 (closing auction:
+  CLOSING_AUCTION); from 2026-12-07 they trade to 15:29 and close in an auction 15:30-15:40 (the day's F&O list)."""
 
 
 class NotEnoughDisk(mp.MinutePlanError):
@@ -1091,7 +1095,7 @@ class Calc:
             vs = mv * d["minute_volume_scale"].to_numpy(float)
             vol = both & ((vs > kv * VOLUME_HIGH + 1) | (vs < kv * VOLUME_LOW))
         last_bar = d["last_bar"].fillna("").astype(str).to_numpy(object)
-        late = (last_bar >= AUCTION_FROM) & (last_bar < AUCTION_TO)
+        late = fl.auction_rows(d["date"], d["symbol"].ffill().bfill(), last_bar)   # by era (fo_list)
         step = np.zeros(n, bool)
         notes = [[] for _ in range(n)]
         vscale = d["minute_volume_scale"].to_numpy(float)
@@ -1914,6 +1918,7 @@ def update(folder=None, kite=None, speed=SPEED, workers=WORKERS, now=None, log=p
     are deferred (Runner.hold_back). docs/dev/equity_minute_finished_days.md."""
     folder = folder or config.equity_data_dir()
     check_workers(workers)
+    fl.begin(log)
     inp, lock = _prepare(folder, "update", log)
     try:
         now = as_ist(now)
@@ -2024,6 +2029,8 @@ def update(folder=None, kite=None, speed=SPEED, workers=WORKERS, now=None, log=p
         if stats["negative_volume_days"]:
             log(f"Days with minute bars of a negative volume (counted as 0, {NEGATIVE}): "
                 f"{stats['negative_volume_days']:,}")
+        if fl.missing_text():
+            log(fl.missing_text())
         if fresh:
             log("New listings: " + ", ".join(stats["new_listings"]))
         if exits:
@@ -2528,6 +2535,7 @@ def checks(folder=None, apply=False, log=print):
     rewrites the days.parquet files whose labels changed, then rebuilds check/."""
     folder = folder or config.equity_data_dir()
     lock = RunLock(mp.lock_path(folder)).acquire("equity_minute.py checks --apply") if apply else None
+    fl.begin(log)
     try:
         inp = mp.Inputs(folder, bhav=False)
         calc = Calc(folder, inp, log, write=apply)
@@ -2567,6 +2575,8 @@ def checks(folder=None, apply=False, log=print):
                if changed else ""))
         if refused:
             log(f"Not changed, other columns would differ (a newer bhavcopy or rule): {', '.join(refused)}")
+        if fl.missing_text():
+            log(fl.missing_text())
         summary = None
         if apply:
             prio = priorities(inp.membership)

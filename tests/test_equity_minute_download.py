@@ -992,3 +992,91 @@ def test_checks_lock(done_copy):
         md.checks(done_copy, log=q)                                           # the dry run takes no lock
     finally:
         lock.release()
+
+
+# ---- P257: CLOSING_AUCTION from 2026-12-07 by the day's F&O list (backfill/equity/fo_list.py) ----
+
+from backfill.equity import fo_list as fl                                       # noqa: E402
+from tests.test_fo_list import fo_env, write_fo_zip                             # noqa: E402,F401
+
+
+def test_closing_auction_by_fo_list_from_the_new_era(done_copy, fo_env, monkeypatch):
+    calc = md.Calc(done_copy, mp.Inputs(done_copy, bhav=False), write=False)
+    e = sid(done_copy, "EMPTYCO")
+    stored = ms.read_days(ms.stock_dir(done_copy, e))
+    i = stored.index[stored["date"] == DAYS[42]][0]
+    ok = stored.index[stored["date"] == DAYS[41]][0]
+
+    def label(bar, new_from):
+        monkeypatch.setattr(fl, "CAS_NEW_FROM", new_from)
+        fl.begin(fo_env["lines"].append, fo_env["env"])
+        inp = stored[md.INPUT_COLUMNS].copy()
+        inp.loc[[i, ok], "last_bar"] = bar
+        d = calc.derive(e, inp)
+        assert d.at[ok, "check"] == "OK"                     # a close inside the minute range: never an auction
+        return d.at[i, "check"]
+
+    listed = write_fo_zip(fo_env["kite"], DAYS[42], ["EMPTYCO", "BIG"])
+    # (a) a day before the new era: the last-bar window, whatever the list says
+    assert label("15:14", DAYS[43]) == "CLOSING_AUCTION"
+    assert label("15:29", DAYS[43]) == "CLOSE_DIFF"
+    # (b) from the new era: listed, minutes to 15:29, close off -> CLOSING_AUCTION
+    assert label("15:29", DAYS[42]) == "CLOSING_AUCTION"
+    os.remove(listed)
+    # (c) not listed -> CLOSE_DIFF (even with the old 15:14 end)
+    write_fo_zip(fo_env["kite"], DAYS[42], ["BIG"], folder_tail="b")
+    assert label("15:29", DAYS[42]) == "CLOSE_DIFF"
+    assert label("15:14", DAYS[42]) == "CLOSE_DIFF"
+    # (d) no list for the day -> CLOSE_DIFF, one warning line, counted
+    shutil.rmtree(fo_env["kite"])
+    fo_env["lines"].clear()
+    assert label("15:29", DAYS[42]) == "CLOSE_DIFF"
+    assert sum(DAYS[42].isoformat() in str(x) for x in fo_env["lines"]) == 1
+    assert DAYS[42] in fl.missing_days() and fl.missing_text().startswith("F&O list missing: ")
+
+
+def test_dayempty_borrows_from_a_listed_auction_day(done_copy, fo_env, monkeypatch):
+    """new-1445c: from 2026-12-07 an F&O stock's auction day (minutes to 15:29) stays a good source for a DAY_EMPTY
+    day; a not-listed close-off day does not."""
+    calc = md.Calc(done_copy, mp.Inputs(done_copy, bhav=False), write=False)
+    big = sid(done_copy, "BIG")
+    s = ms.read_days(ms.stock_dir(done_copy, big))
+    inp = s[md.INPUT_COLUMNS].copy()
+    i = int(s.index[s["date"] == DAYS[SESSION]][0])
+    base = calc.derive(big, inp)
+    assert "DAY_EMPTY" in base.at[i, "check"]
+    src = date.fromisoformat(base.at[i, "conversion_from"])
+    j = int(s.index[s["date"] == src][0])
+    sc = base.at[j, "minute_scale"]
+    inp.at[j, "minute_high"] = inp.at[j, "minute_low"] = inp.at[j, "kite_low"] / sc   # close above the minutes
+    inp.at[j, "last_bar"] = "15:29"
+    monkeypatch.setattr(fl, "CAS_NEW_FROM", src)
+
+    def derived(listed):
+        fl.begin(fo_env["lines"].append, fo_env["env"])
+        if os.path.isdir(fo_env["kite"]):
+            shutil.rmtree(fo_env["kite"])
+        write_fo_zip(fo_env["kite"], src, listed)
+        return calc.derive(big, inp)
+
+    yes = derived(["BIG"])
+    assert yes.at[j, "check"] == "CLOSING_AUCTION"
+    assert yes.at[i, "conversion_from"] == src.isoformat()                   # borrows from the auction day
+    no = derived(["OTHER"])
+    assert no.at[j, "check"] == "CLOSE_DIFF"
+    assert no.at[i, "conversion_from"] != src.isoformat()                    # a CLOSE_DIFF day is no source
+
+
+def test_checks_count_missing_fo_lists(done_copy, fo_env, monkeypatch):
+    monkeypatch.setattr(fl, "CAS_NEW_FROM", DAYS[42])
+    monkeypatch.setattr(fl, "roots", lambda: [os.path.join(fo_env["kite"], "with_zero_volume")])
+    lines = []
+    md.checks(done_copy, log=lambda *a, **k: lines.append(" ".join(map(str, a))))
+    miss = [x for x in lines if x.startswith("F&O list missing: ")]
+    assert len(miss) == 1 and DAYS[42].isoformat() in miss[0]
+    assert sum(x.startswith(f"WARNING: F&O stock list missing for {DAYS[42]}") for x in lines) == 1
+    fl.begin(q)
+    monkeypatch.setattr(fl, "CAS_NEW_FROM", date(2026, 12, 7))
+    lines.clear()
+    md.checks(done_copy, log=lambda *a, **k: lines.append(" ".join(map(str, a))))
+    assert not any("F&O list missing" in x or x.startswith("WARNING: F&O") for x in lines)   # old days: no line

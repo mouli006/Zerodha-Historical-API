@@ -26,6 +26,7 @@ import pyarrow.parquet as pq
 
 import config
 from backfill import fetch
+from backfill.equity import fo_list as fl
 from backfill.equity import icici_client as ic
 from backfill.equity import icici_guard as guard
 from backfill.equity import icici_plan as ip
@@ -332,7 +333,8 @@ def derive(rows, day_candles, bhav, factors, sid, near_action=lambda d: "", code
         vs = mv * vscale
         vol = both & ((vs > bvv * VOLUME_HIGH + 1) | (vs < bvv * VOLUME_LOW))
     last_bar = d["last_bar"].to_numpy(object)
-    auction = cl & (last_bar >= AUCTION_FROM) & (last_bar < AUCTION_TO)
+    auction = cl & fl.auction_rows(d["date"], d["symbol"], last_bar)   # by era (fo_list): up to 2026-12-04 the last
+    #                                                                     bar in [15:00, 15:29), from 2026-12-07 the F&O list
     short = np.array([both[i] and short_day(d.at[i, "first_bar"], d.at[i, "last_bar"]) for i in range(n)], bool)
     flags = {BEFORE_START: before & ~has_min, EMPTY: fetched & ~before & ~has_min & has_bhav,
              "EXTRA_SESSION": has_min & ~has_bhav, "DAY_EMPTY": has_min & ~has_day, "SCALE_UNSURE": unsure & has_min,
@@ -1239,6 +1241,7 @@ def download(folder=None, client=None, priority=None, symbols=None, limit=None, 
         raise ValueError(f"speed must be more than 0 and at most {ip.MAX_SPEED} calls a minute")
     clock = now if callable(now) else ((lambda: md.as_ist(now)) if now else md.now_ist)
     ip.refuse_busy(folder)
+    fl.begin(log)
     inp = mp.Inputs(folder, bhav=False)
     plan, days = ip.read_plan(folder)
     lock = RunLock(st.lock_path(folder)).acquire("icici_minute.py download")
@@ -1303,6 +1306,8 @@ def download(folder=None, client=None, priority=None, symbols=None, limit=None, 
         rebuild_checks(folder, plan)
         cov = coverage(folder, write=True)
         log(coverage_text(cov))
+        if fl.missing_text():
+            log(fl.missing_text())
     finally:
         if runner:
             runner.db.close()
@@ -1438,6 +1443,7 @@ def rederive(folder=None, apply=False, now=None, log=print):
     replaces the files (all or nothing: restored from the backup on an error) and rebuilds the checks."""
     folder = folder or config.equity_data_dir()
     ip.refuse_busy(folder)
+    fl.begin(log)
     inp = mp.Inputs(folder, bhav=False)
     plan, pdays = ip.read_plan(folder)
     clock = (lambda: md.as_ist(now)) if now else md.now_ist
@@ -1481,6 +1487,8 @@ def rederive(folder=None, apply=False, now=None, log=print):
             db.close()
         lock.release()
     log(rederive_text(res))
+    if fl.missing_text():
+        log(fl.missing_text())
     return res
 
 
