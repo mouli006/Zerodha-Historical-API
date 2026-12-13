@@ -857,6 +857,8 @@ python -u -m backfill.equity.audit run --folder D:\Data\NSE_equity --fno-folder 
   hand in `NSE_CM_bhav\reference\manual_known_gaps.csv` (copy of `reference/manual_known_gaps.csv` in the repo).
 - Read `report.txt` first: counts per store and reason, the full UNEXPLAINED list, WAITING with when it clears, and
   `changes.csv` (gaps filled / new since the last audit).
+- `minute_holes.csv` (#252, a flag only, never a gap or the exit code): stored days of a nearly-full stock with a hole
+  inside (late start, early end, a missing run of 15 minutes or more, a short day, no traded bar).
 
 ## Credentials
 Your API keys, secrets and access tokens (Kite and Dhan) are stored only in a local `.env` file, which the app creates when you sign in. It is gitignored and never committed. `.env.example` shows the format.

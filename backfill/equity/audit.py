@@ -23,6 +23,7 @@ import pyarrow.parquet as pq
 import config
 from backfill.equity import audit_dhan_rolling as dr
 from backfill.equity import audit_fno_contracts as fc
+from backfill.equity import audit_minutes as am
 from backfill.equity import audit_prices as ap
 from backfill.equity import icici_store as st
 from backfill.equity import minute_combined as mc
@@ -321,8 +322,9 @@ def classify_equity(reason, day, sid, manual, newest_kite, now, plan_days=None):
     return UNEXPLAINED, reason, ""
 
 
-def audit_equity(folder, ids, symbols, manual, now, log=print, plan_days=None, prices=None):
-    """prices: an audit_prices.PriceCheck fed with every stock's day table (#251, a flag only; never raises)."""
+def audit_equity(folder, ids, symbols, manual, now, log=print, plan_days=None, prices=None, holes=None):
+    """prices: an audit_prices.PriceCheck fed with every stock's day table (#251, a flag only; never raises).
+    holes: an audit_minutes.HoleCheck fed the same way (#252, a flag only; never raises)."""
     none_rows, flags = [], {"day_empty": 0, "no_bhav_row": 0, "frozen": 0, "stocks": 0, "traded": 0}
     newest = None
     for sid, t in equity_tables(folder, ids, log):
@@ -330,6 +332,8 @@ def audit_equity(folder, ids, symbols, manual, now, log=print, plan_days=None, p
             continue
         if prices is not None:
             prices.stock(sid, t)
+        if holes is not None:
+            holes.stock(sid, t)
         flags["stocks"] += 1
         tr = t[t["traded"]]
         flags["traded"] += len(tr)
@@ -614,6 +618,44 @@ def write_prices(prices, out):
         return {"ran": False, "error": f"{type(e).__name__}: {e}"}
 
 
+def hole_check(folder, calendar, symbols, log):
+    """The #252 HoleCheck, or None when it cannot even be built (a flag only: never stops the audit)."""
+    try:
+        return am.HoleCheck(folder, calendar, symbols, log)
+    except Exception as e:
+        log(f"  minute holes (#252): not run ({type(e).__name__}: {e})")
+        return None
+
+
+def finish_holes(holes, log):
+    """MARKET_WIDE dates, thin days and step 2 of the #252 check, once after every stock (a flag only)."""
+    if holes is None:
+        return
+    try:
+        holes.finish()
+    except Exception as e:
+        log(f"  minute holes (#252): finish failed ({type(e).__name__}: {e})")
+
+
+def hole_lines(holes):
+    try:
+        return holes.report_lines()
+    except Exception as e:
+        return [f"  minute holes (#252): report failed ({type(e).__name__}: {e})"]
+
+
+def write_holes(holes, out):
+    """minute_holes.csv (when at least one stock-day was checked) and the run_info part; None when not run."""
+    if holes is None:
+        return None
+    try:
+        if holes.days["checked"]:
+            sm.write_csv(holes.frame(), os.path.join(out, "minute_holes.csv"))
+        return holes.info()
+    except Exception as e:
+        return {"ran": False, "error": f"{type(e).__name__}: {e}"}
+
+
 def git_commit():
     try:
         root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -670,7 +712,8 @@ def run(folder, stores=STORES, fno_folder=None, raw_kite=None, raw_dhan=None, ou
     before = snapshot(folder, fno, compares)
     manual_df = read_manual(paths["manual file"])
     manual = Manual(manual_df)
-    special = set(ss.load_special_sessions(folder)["date"])
+    calendar = ss.load_special_sessions(folder)
+    special = set(calendar["date"])
     plan = icici_plan_days(folder) if "equity" in stores else None
     if plan:
         paths["ICICI plan day list"] = plan_days_path(folder)
@@ -696,7 +739,7 @@ def run(folder, stores=STORES, fno_folder=None, raw_kite=None, raw_dhan=None, ou
         say(f"  MANUAL FILE MISSING: {paths['manual file']}: its LOST / P65_RETRY days stay UNEXPLAINED")
     say("")
 
-    gaps, notes, prices = [], {}, None
+    gaps, notes, prices, holes = [], {}, None, None
     master = sm.load_master(folder)
     secs = master["securities"]
     symbols = dict(zip(secs["security_id"], secs["last_symbol"]))
@@ -709,7 +752,9 @@ def run(folder, stores=STORES, fno_folder=None, raw_kite=None, raw_dhan=None, ou
         ids = sorted({ms.resolve(k, folder) for k in stocks}) if stocks else \
             sorted(secs.loc[secs["instrument_kind"] == "STOCK", "security_id"])
         prices = price_check(folder, manual, now, symbols, log)
-        g, notes["equity"] = audit_equity(folder, ids, symbols, manual, now, log, plan[0], prices)
+        holes = hole_check(folder, calendar, symbols, log)
+        g, notes["equity"] = audit_equity(folder, ids, symbols, manual, now, log, plan[0], prices, holes)
+        finish_holes(holes, log)
         gaps += g
     if "master" in stores:
         g, notes["master"] = audit_master(folder, eod_info["newest_ok"] if eod_info else None)
@@ -761,6 +806,9 @@ def run(folder, stores=STORES, fno_folder=None, raw_kite=None, raw_dhan=None, ou
             f"{vp or 'none'} rows {vn if vn is not None else '-'}")
     if prices is not None:
         for x in price_lines(prices):
+            say(x)
+    if holes is not None:
+        for x in hole_lines(holes):
             say(x)
     if eod_info:
         say(f"  EOD days.csv rows {eod_info['rows']:,} = ok {eod_info['ok']:,} + holiday {eod_info['holiday']:,} "
@@ -835,6 +883,7 @@ def run(folder, stores=STORES, fno_folder=None, raw_kite=None, raw_dhan=None, ou
     if rolling is not None:
         sm.write_csv(dr.frame(rolling), os.path.join(out, "fno_dhan_rolling.csv"))
     price_info = write_prices(prices, out)
+    hole_info = write_holes(holes, out)
     code = 2 if moved else (0 if verdict == "CLEAN" else 1)
     info = {"started": f"{now:%Y-%m-%d %H:%M:%S}", "ended": f"{md.as_ist(None):%Y-%m-%d %H:%M:%S}",
             "commit": git_commit(), "stores": list(stores), "paths": paths,
@@ -849,6 +898,7 @@ def run(folder, stores=STORES, fno_folder=None, raw_kite=None, raw_dhan=None, ou
             "fno_prices": ({k: v for k, v in notes["fno_prices"].items() if k not in ("per_store", "store_days")}
                            if "fno_prices" in notes else None),
             "prices": price_info,
+            "minute_holes": hole_info,
             "stores_changed": moved, "verdict": verdict, "unexplained": n_unexp, "waiting": n_wait,
             "peak_memory_mb": round(peak / 2**20), "exit_code": code}
     sm.write_text(os.path.join(out, "run_info.json"), json.dumps(info, indent=2, default=str) + "\n")

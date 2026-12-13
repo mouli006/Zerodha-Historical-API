@@ -79,6 +79,7 @@ P188 both sources. COMPINFO (P215) is not added.
 | `fno_dhan_rolling.csv` | (with `fno`, #254; header only when nothing is found) one row per day and contract of every Dhan rolling expiry folder, covered or traded: date, underlying, expiry, contract (the #253 name), type, strike, coverage (full = every minute of that day / partly / none = traded, not covered), minutes, bars, first, last, labels, bhav_volume (contracts, from the folder's `bhav_compare.csv`), lost_row (yes = an fno LOST gap on that underlying and day), folder |
 | `price_days.csv` | (with `equity`, #251; header only when nothing is listed) one row per listed loaded day: security_id, symbol, date, source, list (CLOSE / HIGHLOW), loaded_close / high / low, bhav_close / last / high / low, close_off_pct, hl_off_pct, reason, problem_id, evidence |
 | `price_summary.csv` | (#251) list, source, reason, days, stocks |
+| `minute_holes.csv` | (with `equity`, #252 / D297; written when at least one stock-day was checked, header only when nothing is flagged) one row per flagged stock-day (stock holes and MARKET_WIDE rows): security_id, symbol, date, source, session_kind, expected_from, expected_to, expected_bars, bars, traded_bars, bhav_trades, normal_bars, first_bar, last_bar, longest_gap_from, longest_gap_to, longest_gap_min, longest_traded_gap_min, label, evidence |
 | `unexplained.csv` / `waiting.csv` | the rows of those kinds |
 | `changes.csv` | FILLED / NEW / REASON vs the newest older `audit_*` **folder** (a `audit_*.log` file is ignored), keyed by store, security_id, underlying, source, variant, date (an older gaps.csv without `variant` reads it as empty). A test run written with `--out` to a name not starting `audit_` is never the baseline |
 | `run_info.json` | start / end, git commit, stores, every path, input mtimes / sizes / held, verdict, counts, peak memory, exit code |
@@ -169,6 +170,47 @@ no F&O imports). Tests: `tests/test_audit_prices.py` (18). Runs with `equity`, i
   the days.parquet files are covered by the Kite / ICICI locks and progress dbs, the newest year file was already in.
 - First discovery (22 Nov, `f583e4d`, read only): loaded days 4,900,218; CLOSE 1,059 days / 271 stocks (Kite 734,
   ICICI 325); HIGHLOW 717; 2 % line 4,344; run time of the pass ~2 min standalone.
+
+## Minute holes (#252, rule D297, a flag only)
+Is a **stored** stock-day complete inside? Module `backfill/equity/audit_minutes.py` (`HoleCheck`; pandas / pyarrow /
+numpy; no F&O import, no `fo_list`, no `.env`). Tests: `tests/test_audit_minutes.py` (30). D297 (13 Dec 2026) replaced
+the first rule (D264) after three read-only count rounds (`cc_out\20261213-0952-report.md`, `-1013-counts.md`,
+`-1023-counts3.md`): the D264 rule called 257,050 stock-days suspect, mostly thin trading days and quiet unfilled minutes.
+- **Days checked:** traded days the combined loader takes from KITE or ICICI, of a stock with >= 20 earlier loaded
+  non-calendar days whose median of missing minutes ("usual", each day against its own window) is <= 5 (`GATE_USUAL`).
+  Fewer than 20 days (IPO days too) or a higher usual: not checked (counted). Dhan (#260 part 2), F&O futures later.
+- **Window** (`expected_window`): a special-sessions calendar day = its start .. end − 1 minute (the file's end is
+  exclusive; a row without times is not checked); else 09:15-15:29 (375 bars). **Two eras (point 127):** an old-era F&O
+  stock ends at 15:14 (360) on 2026-08-03 .. 2026-12-04, also on Muhurat 2026-11-08 (14:20-15:14 = 55); from 2026-12-07
+  every stock runs to 15:29. Old-era F&O stock = its median Kite `last_bar` over the whole era (calendar days left out)
+  <= 15:14 (`is_old_era_fo`). The F&O bhavcopy zips (`fo_list`) were not used: they exist only from 2026-10-07.
+- **Step 1** (`step1`, one numpy pass per stock; own column lists through `minute_combined.read_side`, the #251 pattern;
+  `minute_combined.py` unchanged): bars = `minute_rows` (ICICI: − `bars_outside`). Suspect when `first_bar` >= start
+  + 15 min, or `last_bar` <= end − 15 min (ICICI: only a first / last bar inside the window is used), or bars with
+  `minute_volume` 0, or missing minutes > usual + 30 (`COUNT_T`). SHORT_DAY is **not** a step-1 trigger.
+- **Thin day:** a suspect day whose bhavcopy trades (year files, EQ / BE / BZ with volume > 0, ISIN → owner, summed per
+  stock-day; read once, `read_trades`) are below the window's minutes is skipped: the stock simply traded little
+  (INDIANCARD 22 May 2015: 1 trade, 1 bar at 15:29). Counted; a day without a bhavcopy row is never skipped (counted).
+  Bhavcopy not readable → one note, the thin rule is off.
+- **MARKET_WIDE:** `stock()` keeps each stock's suspects and per-date counts; `finish()` (called once by `audit.py`
+  after the equity pass) marks a date where >= 70 % (`MW_SHARE`) of >= 50 (`MW_MIN_STOCKS`, Mouli 13 Dec) checked
+  stocks are suspect (before the thin rule). Its non-thin suspect rows get the label MARKET_WIDE (step-1 values, no
+  step 2) and are not counted as stock holes; one report line per date (share, checked, most common first / last bar).
+  Round 3 expected 7 such dates (2015-03-16, 2016-01-01, 2020-03-13, 2020-03-23, 2021-02-24, 2024-03-02, 2024-05-18).
+  The floor keeps a `--stocks` run of a few stocks from calling its own holes market-wide.
+- **Step 2** (the other suspect days): the stock's year file, `minute_store.clean_bars`, minutes inside the window,
+  unique. Runs of **missing** minutes (no bar at all; zero-volume bars are bars), start and end included. Labels
+  (joined `|`): LATE_START / EARLY_END / INSIDE_GAP (a run >= 15 minutes at the start / end / inside), SHORT_DAY
+  (missing > usual + 15, no run >= 15), ALL_ZERO_VOLUME (bars, none traded). `longest_traded_gap_min` and
+  `bhav_trades` are evidence only; the evidence column adds usual missing, VOLUME_DIFF, the calendar row, the 15:14
+  window. Step 2 stops reading after 300 s in one run (`STEP2_LIMIT`); later days are counted "NOT read".
+- **Known:** Kite's zero-volume filling changes over time (Dec 2018: mid stocks with 100-170 unfilled quiet minutes a
+  day); with usual <= 5 they can still reach step 2 through the +30 count and show SHORT_DAY or short INSIDE_GAP runs.
+- **Flag only:** never in `gaps.csv`; reason, kind, VERDICT and exit code never change. `report.txt` (Flags): stocks
+  checked / not, stock-days checked (Kite / ICICI), suspect, thin skipped, no bhavcopy row, MARKET_WIDE dates and days,
+  bars read, stock holes, per label, one line per MARKET_WIDE date, times. `run_info.json` `minute_holes`: the same,
+  the rules and the smallest daily checked count. An unreadable file is a note "<sid>: minute-hole check failed" (first
+  20 named); a check that cannot be built is one log line "minute holes (#252): not run".
 
 **May run together:** with nothing that writes what it reads (6.3): not with a Kite update / fix, an ICICI download,
 `equity_update.py`, an F&O download or publish. Memory: the equity pass is `minute_combined`'s (990 MB peak on all
