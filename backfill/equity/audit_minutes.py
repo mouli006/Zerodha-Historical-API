@@ -2,7 +2,8 @@
 A flag only.
 
 For every traded day the combined loader takes from Kite or ICICI (minute_combined day table, source KITE / ICICI),
-of a stock whose own normal day is nearly full, the day's minutes are compared with the expected session window:
+of a stock whose usual day misses <= 5 minutes (usual, below), the day's minutes are compared with the expected
+session window:
 
     window        a special-sessions calendar day: its start .. end - 1 minute (end is exclusive in the file);
                   else 09:15-15:29 (375 bars). An old-era F&O stock (its median Kite last_bar over 2026-08-03 ..
