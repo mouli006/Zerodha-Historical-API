@@ -39,7 +39,7 @@ python -m backfill.equity.audit run --folder F [--fno-folder B] [--fno-raw-kite 
 ## Reasons (first match wins)
 | Store | Expected days | Order |
 |---|---|---|
-| equity 1-minute | every NONE traded day of every STOCK (`minute_combined.stock_sources`: traded = bhavcopy row EQ / BE / BZ with volume) | manual LOST / P65_RETRY (a P65 row past `clear_by` -> UNEXPLAINED) -> NOT_FINISHED / UPDATE_PENDING -> ICICI_EMPTY / ICICI_BEFORE_START -> VENDOR (NOT_IN_ICICI on a day of the ICICI plan's day list `equity_1min_icici/plan/icici_plan_days.parquet`, ICICI_MIXED_SERIES; NOT_IN_ICICI on any other day -> UNEXPLAINED `<kite>+NOT_IN_ICICI_AFTER_PLAN`; the list's path and rows are in the Paths block and run_info.json, an unreadable list is reported and leaves every NOT_IN_ICICI day UNEXPLAINED) -> WAITING_ICICI (ICICI_NOT_YET_FETCHED) -> UNEXPLAINED (evidence = the combined reason, e.g. NOT_IN_ICICI_PLAN = P178) |
+| equity 1-minute | every NONE traded day of every STOCK (`minute_combined.stock_sources`: traded = bhavcopy row EQ / BE / BZ with volume); DHAN traded days are flags, a DHAN day newer than the newest Kite day (or not yet finished) is WAITING | manual LOST / P65_RETRY (a P65 row past `clear_by` -> UNEXPLAINED) -> NOT_FINISHED / UPDATE_PENDING -> ICICI_EMPTY / ICICI_BEFORE_START -> VENDOR (NOT_IN_ICICI on a day of the ICICI plan's day list `equity_1min_icici/plan/icici_plan_days.parquet`, ICICI_MIXED_SERIES; NOT_IN_ICICI on any other day -> UNEXPLAINED `<kite>+NOT_IN_ICICI_AFTER_PLAN`; the list's path and rows are in the Paths block and run_info.json, an unreadable list is reported and leaves every NOT_IN_ICICI day UNEXPLAINED) -> WAITING_ICICI (ICICI_NOT_YET_FETCHED) -> UNEXPLAINED (evidence = the combined reason, e.g. NOT_IN_ICICI_PLAN = P178; a three-part `<kite>+<icici>+<dhan>` reason decides on the Kite and ICICI parts only and keeps the Dhan part at the end of the evidence, also after `NOT_IN_ICICI_AFTER_PLAN`). DHAN days: NOT_FINISHED before D+1 01:00 IST (evidence = the reason); finished but later than the newest Kite day (or no Kite day) -> UPDATE_PENDING, evidence `DHAN until the Kite update; <reason>`; any other DHAN day is no gap |
 | EOD | every weekday 2015-01-01 -> today (IST) plus the special-session weekend days, minus `days.csv` holiday rows | holiday row -> HOLIDAY (listed); `ok` row with its raw file = present; else manual LOST -> NOT_FINISHED / UPDATE_PENDING -> UNEXPLAINED |
 | master | `build_info.json` last_date vs the newest `ok` bhavcopy day | older -> UNEXPLAINED; kinds counted, ETF / RIGHTS = NOT_DOWNLOADED_KIND (one count line) |
 | F&O | each `days.csv` x kite / dhan, the EOD expected days from the set's first row -> today | `<src>_available` True: present, but an empty / `unchecked` `<src>_check` -> UNEXPLAINED; missing row / not available: manual LOST -> NOT_FINISHED / UPDATE_PENDING -> UNEXPLAINED |
@@ -71,7 +71,8 @@ Added 26 Dec (#285): three `fno_contract` LOST rows: NIFTY 2026-10-12 (P201), SE
 ## Output (`<folder>\analysis\audit_<IST date>[_b, _c ...]\`, each file atomic)
 | file | content |
 |---|---|
-| `report.txt` | paths, F&O lock-file count, counts per store / reason / kind, flags (DAY_EMPTY, NO_BHAV_ROW, frozen, vendor cross-check, EOD / master / F&O / ICICI counts, unused manual rows), WAITING per reason with when it clears, the full UNEXPLAINED list, verdict, run time, peak memory |
+| `report.txt` | paths, F&O lock-file count, counts per store / reason / kind, flags (DAY_EMPTY, Dhan days loaded, NO_BHAV_ROW, frozen, vendor cross-check, EOD / master / F&O / ICICI counts, unused manual rows), WAITING per reason with when it clears, the full UNEXPLAINED list, verdict, run time, peak memory |
+| `dhan_days.csv` | (with `equity`, #260 part 2; header only when there are none; written when the day tables have the three Dhan columns or a DHAN day exists) every DHAN day: security_id, symbol, date, reason, dhan_label, dhan_bars |
 | `summary.csv` | store, reason, kind, days |
 | `gaps.csv` | store, security_id, symbol, underlying, source, variant (with / without for F&O, else empty; #253), date, reason, kind, evidence, clears_when |
 | `fno_missing_contracts.csv` | (with `fno`) every contract a raw store lacks: date, underlying, variant, source, contract, expiry, bucket, type, strike, bhav_volume, bhav_oi, status, cause (ZERO_VOLUME_DROPPED = a without store lacks it and the same source's with store has it at volume 0; NOT_DOWNLOADED; BAD_NAME = a bhavcopy row that could not be named, never a gap), other_source_has (yes / no / empty = no compare file that day), best_source, day_folder |
@@ -84,6 +85,19 @@ Added 26 Dec (#285): three `fno_contract` LOST rows: NIFTY 2026-10-12 (P201), SE
 | `unexplained.csv` / `waiting.csv` | the rows of those kinds |
 | `changes.csv` | FILLED / NEW / REASON vs the newest older `audit_*` **folder** (a `audit_*.log` file is ignored), keyed by store, security_id, underlying, source, variant, date (an older gaps.csv without `variant` reads it as empty). A test run written with `--out` to a name not starting `audit_` is never the baseline |
 | `run_info.json` | start / end, git commit, stores, every path, input mtimes / sizes / held, verdict, counts, peak memory, exit code |
+
+## Dhan days (#260 part 2)
+A DHAN day is a traded day the combined loader took from Dhan (no Kite, no ICICI minutes; docs/dev/equity_minute_combined.md).
+- **Flag, not a gap:** a finished DHAN day not later than the newest Kite day is no gap. `report.txt` (Flags) has the
+  line `Dhan days loaded (no Kite, no ICICI minutes): N in M stocks (dhan_days.csv); not covered by the price and
+  hole checks`; `dhan_days.csv` lists every DHAN day (security_id, symbol, date, reason, dhan_label, dhan_bars).
+- **A DHAN day newer than the newest Kite day** is not final (Kite may still deliver it): it stays a gap
+  `UPDATE_PENDING` (WAITING, clears after the next `equity_minute.py update`) with the evidence
+  `DHAN until the Kite update; <reason>`; before D+1 01:00 IST it is `NOT_FINISHED` (evidence = the reason).
+- **Three-part NONE reasons:** `classify_equity` accepts `<kite>+<icici>+<dhan>`; the reason and kind use only the
+  Kite and ICICI parts, the Dhan part appears at the end of the evidence (also after `NOT_IN_ICICI_AFTER_PLAN`). A
+  day table without the three Dhan columns still works (hand-made tables in the tests).
+- **Not checked:** `audit_prices.py` and `audit_minutes.py` are unchanged; they look only at KITE and ICICI days.
 
 ## F&O fresh days (#264)
 A raw day folder without (or with a stale) `bhav_compare.csv`, and a best-source missing contract, go through the

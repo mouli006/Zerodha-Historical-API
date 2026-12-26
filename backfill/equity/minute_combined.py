@@ -1,20 +1,23 @@
-"""The combined Kite + ICICI 1-minute loader (#31, P74; docs/dev/equity_minute_combined.md). Read only: it writes no
-store file and takes no lock.
+"""The combined Kite + ICICI + Dhan 1-minute loader (#31, P74, #260 part 2; docs/dev/equity_minute_combined.md).
+Read only: it writes no store file and takes no lock.
 
 One source per stock-day, never mixed:
     KITE   Kite's days.parquet row has minute_rows > 0 (every label, DAY_EMPTY / SHORT_DAY / a stale EXTRA_SESSION
            ..., is only a flag); with no conversion stored the day is NONE / KITE_NO_CONVERSION
     ICICI  otherwise, ICICI's row has minute_rows > 0 (its labels are flags too)
-    NONE   otherwise, with a reason "<kite part>+<icici part>"
+    DHAN   otherwise, Kite has no minutes on the day, ICICI does not serve it and the Dhan day is usable (prices
+           within 5 % / 20 % of the bhavcopy); Dhan's labels are flags too
+    NONE   otherwise, with a reason "<kite part>+<icici part>" (plus "+<dhan part>" when Dhan has a row)
 Trading days are the bhavcopy's (EQ / BE / BZ row with volume > 0 of one of the stock's ISINs). A day with minutes
 but no such row is NO_BHAV_ROW: not loaded unless include_no_trade=True.
 
-    day_sources(key, start, end)        one row per day: the source, the reason and both sides' labels
+    day_sources(key, start, end)        one row per day: the source, the reason and every side's labels
     load_minute_best(key, start, end)   bars of the chosen source per day (the existing loaders' conversion)
     python -m backfill.equity.minute_combined report [--folder F] [--out DIR] [--stocks A,B]
 
-The loaders must not run while equity_minute.py update / download / a fix-* or icici_minute.py download writes the
-stores: a stock's year files and its days.parquet are not written as one transaction."""
+The loaders must not run while equity_minute.py update / download / a fix-*, icici_minute.py download or
+dhan_equity.py update writes the stores: a stock's year files and its days.parquet are not written as one
+transaction."""
 import argparse
 import os
 import sys
@@ -26,6 +29,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 import config
+from backfill.equity import dhan_store as ds
 from backfill.equity import icici_guard as guard
 from backfill.equity import icici_plan as ip
 from backfill.equity import icici_store as st
@@ -38,20 +42,30 @@ from backfill.equity import special_sessions as ss
 from backfill.equity.update import LOCK as UPDATE_LOCK
 from backfill.locks import held
 
-KITE, ICICI, NONE = "KITE", "ICICI", "NONE"
+KITE, ICICI, DHAN, NONE = "KITE", "ICICI", "DHAN", "NONE"
 SERIES = sm.SERIES                                   # EQ / BE / BZ: the vendor-list definition of a traded day
 FROZEN = (mt.PENDING, mt.REJECTED)                   # an ACCEPTED review row is not frozen
 REGULAR_FROM, REGULAR_TO = 9 * 60 + 15, 15 * 60 + 29  # 09:15 .. 15:29, minutes of the day
 KITE_COLUMNS = ["date", "minute_rows", "check", "minute_volume", "kind", "ratio", "kite_multiplier",
                 "kite_difference", "minute_scale"]
 ICICI_COLUMNS = ["date", "minute_rows", "check", "minute_volume"]
+DHAN_COLUMNS = ["date", "minute_rows", "check", "session_rows", "session_volume", "session_close", "session_high",
+                "session_low", "bhav_last", "bhav_high", "bhav_low"]
 DAY_COLUMNS = ["date", "traded", "source", "reason", "day_flags", "kite_label", "icici_label", "kite_bars",
-               "icici_bars", "kite_volume", "icici_volume", "session_kind", "frozen"]
+               "icici_bars", "kite_volume", "icici_volume", "session_kind", "frozen",
+               "dhan_label", "dhan_bars", "dhan_volume"]
 BAR_COLUMNS = ["ts", "open", "high", "low", "close", "volume", "security_id", "symbol", "source", "day_flags"]
 PRICES = ("raw", "ours")
 NO_BHAV_ROW = "NO_BHAV_ROW"
 ICICI_MIXED = "ICICI_MIXED_SERIES"                   # an ICICI day of two series (label or stored bars): never loaded
 DUPLICATE_TS = "DUPLICATE_TIMESTAMPS"                # a loaded day still holding a timestamp twice: dropped (net)
+CLOSE_OFF, HL_OFF = 0.05, 0.20                       # the price-check limits of audit_prices.py (CLOSE_OFF, HL_OFF);
+#                                                      not imported: audit_prices imports this module
+NOT_IN_DHAN = "NOT_IN_DHAN"                          # the Dhan part texts (decide)
+DHAN_NO_MINUTES = "DHAN_NO_MINUTES"
+DHAN_NOT_CHECKED = "DHAN_NOT_CHECKED"
+DHAN_PRICE_OFF = "DHAN_PRICE_OFF"
+DHAN_OK = ""                                         # a usable Dhan row: no part
 
 
 class CombinedError(mp.MinutePlanError):
@@ -95,6 +109,41 @@ def _side(df, kite):
     return out.drop_duplicates("date", keep="last").set_index("date")
 
 
+def _dhan_side(df):
+    """Dhan's day rows (days.parquet) indexed by date: label, bars (minute_rows), volume (session_volume) and the
+    price-check columns (NaN when missing). None or empty: an empty frame."""
+    cols = ["label", "bars", "volume", "session_rows", "session_close", "session_high", "session_low", "bhav_last",
+            "bhav_high", "bhav_low"]
+    if df is None or not len(df):
+        return pd.DataFrame({c: pd.Series(dtype=float if c not in ("label",) else object) for c in cols},
+                            index=pd.Index([], name="date"))
+    out = pd.DataFrame({"date": list(df["date"])})
+    out["label"] = df["check"].fillna("").astype(str).to_numpy() if "check" in df else ""
+    out["bars"] = pd.to_numeric(df["minute_rows"], errors="coerce").fillna(0).astype("int64").to_numpy() \
+        if "minute_rows" in df else 0
+    for c in cols[2:]:
+        col = "session_volume" if c == "volume" else c
+        out[c] = pd.to_numeric(df[col], errors="coerce").to_numpy(float) if col in df else np.nan
+    return out.drop_duplicates("date", keep="last").set_index("date")
+
+
+def _dhan_part(label, bars, srows, svol, close, high, low, b_last, b_high, b_low):
+    """The Dhan part of one day row, first match wins: NOT_IN_DHAN, DHAN_NO_MINUTES, DHAN_NOT_CHECKED,
+    DHAN_PRICE_OFF; DHAN_OK when usable. The ratios are computed from the prices (never the stored *_off_pct)."""
+    def missing(x):
+        return ~np.isfinite(x) | (x <= 0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        price_off = (np.abs(close / b_last - 1) > CLOSE_OFF) | (np.abs(high / b_high - 1) > HL_OFF) | \
+                    (np.abs(low / b_low - 1) > HL_OFF)
+    no_min = (bars == 0) | (srows == 0) | ~np.isfinite(svol) | (svol <= 0)
+    not_checked = missing(close) | missing(high) | missing(low) | missing(b_last) | missing(b_high) | \
+        missing(b_low)
+    return np.where(_has(label, NOT_IN_DHAN), NOT_IN_DHAN,
+                    np.where(no_min, DHAN_NO_MINUTES,
+                             np.where(not_checked, DHAN_NOT_CHECKED,
+                                      np.where(price_off, DHAN_PRICE_OFF, DHAN_OK)))).astype(object)
+
+
 def _has(labels, name):
     return np.array([name in str(x).split("|") for x in labels], bool)
 
@@ -103,7 +152,7 @@ def _flags(labels):
     return ["|".join(p for p in str(x).split("|") if p and p != "OK") for x in labels]
 
 
-def decide(traded, kite, icici, ctx=None):
+def decide(traded, kite, icici, ctx=None, dhan=None):
     """The day table of one stock (DAY_COLUMNS), one row per traded day plus one per non-traded day where a source
     has minutes, in date order.
 
@@ -112,18 +161,27 @@ def decide(traded, kite, icici, ctx=None):
     icici   ICICI's days rows (date, minute_rows, check, minute_volume), None = no folder
     ctx     match_kind (the ICICI plan's, "" = not in the plan), plan_days (dates the plan asks for), special
             ({date: kind} of the special-sessions calendar), frozen (bool), icici_mixed (dates whose stored ICICI
-            bars hold two series; a MIXED_SERIES label counts too): such an ICICI day is NONE / ICICI_MIXED_SERIES"""
+            bars hold two series; a MIXED_SERIES label counts too): such an ICICI day is NONE / ICICI_MIXED_SERIES
+    dhan    Dhan's days rows (dhan_store.DAY_COLUMNS: date, minute_rows, check, session_rows, session_volume, the
+            session and bhavcopy prices), None = no folder; a Dhan row on a non-traded day is ignored (adds no row)"""
     ctx = ctx or {}
     traded = set(traded)
     k, i = _side(kite, True), _side(icici, False)
+    dh = _dhan_side(dhan)
+    dhan_dates = set(dh.index)
     dates = sorted(traded | set(k.index[k["bars"] > 0]) | set(i.index[i["bars"] > 0]))
-    kk, ii = k.reindex(dates), i.reindex(dates)
+    kk, ii, dd = k.reindex(dates), i.reindex(dates), dh.reindex(dates)
     k_row, i_row = kk["bars"].notna().to_numpy(), ii["bars"].notna().to_numpy()
     k_bars = kk["bars"].fillna(0).astype("int64").to_numpy()
     i_bars = ii["bars"].fillna(0).astype("int64").to_numpy()
     k_label = kk["label"].fillna("").to_numpy(object)
     i_label = ii["label"].fillna("").to_numpy(object)
+    d_label = dd["label"].fillna("").to_numpy(object)
+    d_bars = dd["bars"].fillna(0).astype("int64").to_numpy()
+    d_volume = dd["volume"].to_numpy(float)
     k_conv = kk["conv"].eq(True).to_numpy()
+    d_row = np.array([d in dhan_dates for d in dates], bool)
+    is_traded = np.array([d in traded for d in dates], bool)
 
     k_min = k_bars > 0
     use_kite = k_min & k_conv
@@ -131,7 +189,11 @@ def decide(traded, kite, icici, ctx=None):
     mixed_days = set(ctx.get("icici_mixed") or ())
     i_mixed = _has(i_label, guard.MIXED) | np.array([d in mixed_days for d in dates], bool)
     use_icici = ~k_min & (i_bars > 0) & ~i_mixed
-    source = np.where(use_kite, KITE, np.where(use_icici, ICICI, NONE)).astype(object)
+    d_part = _dhan_part(d_label, d_bars, dd["session_rows"].to_numpy(float), d_volume,
+                        *(dd[c].to_numpy(float) for c in ("session_close", "session_high", "session_low", "bhav_last",
+                                                           "bhav_high", "bhav_low")))
+    use_dhan = is_traded & ~k_min & ~use_icici & d_row & (d_part == DHAN_OK)
+    source = np.where(use_kite, KITE, np.where(use_icici, ICICI, np.where(use_dhan, DHAN, NONE))).astype(object)
 
     if kite is None:
         k_part = np.full(len(dates), "NO_KITE_FOLDER", object)
@@ -151,19 +213,25 @@ def decide(traded, kite, icici, ctx=None):
         else:
             i_part.append(no_row or ("ICICI_NOT_YET_FETCHED" if d in plan_days else "NOT_IN_ICICI_PLAN"))
     i_part = np.array(i_part, object)
-    reason = np.where(use_kite, KITE, np.where(use_icici, k_part,
-                      np.where(no_conv, "KITE_NO_CONVERSION", k_part + "+" + i_part))).astype(object)
-    is_traded = np.array([d in traded for d in dates], bool)
+    two = (k_part + "+" + i_part).astype(object)
+    three = (two + "+" + d_part).astype(object)
+    reason = np.where(use_kite, KITE,
+             np.where(use_dhan, two,
+             np.where(use_icici, k_part,
+             np.where(no_conv, "KITE_NO_CONVERSION",
+             np.where(d_row & (d_part != DHAN_OK), three, two))))).astype(object)
     reason = np.where(is_traded, reason, NO_BHAV_ROW).astype(object)
-    flags = np.where(use_kite, _flags(k_label), np.where(use_icici, _flags(i_label), "")).astype(object) \
-        if len(dates) else np.array([], object)
+    flags = np.where(use_kite, _flags(k_label),
+            np.where(use_icici, _flags(i_label),
+            np.where(use_dhan, _flags(d_label), ""))).astype(object) if len(dates) else np.array([], object)
     special = ctx.get("special") or {}
     return pd.DataFrame({
         "date": dates, "traded": is_traded, "source": source, "reason": reason, "day_flags": flags,
         "kite_label": k_label, "icici_label": i_label, "kite_bars": k_bars, "icici_bars": i_bars,
         "kite_volume": kk["volume"].to_numpy(float), "icici_volume": ii["volume"].to_numpy(float),
         "session_kind": [special.get(d, "") for d in dates],
-        "frozen": np.full(len(dates), bool(ctx.get("frozen")))}, columns=DAY_COLUMNS)
+        "frozen": np.full(len(dates), bool(ctx.get("frozen"))),
+        "dhan_label": d_label, "dhan_bars": d_bars, "dhan_volume": d_volume}, columns=DAY_COLUMNS)
 
 
 # ---- reading (read only) ----
@@ -233,17 +301,19 @@ def icici_mixed_days(folder, sid, dates):
 
 
 def stock_sources(folder, sid, traded, ctx, a=None, b=None):
-    """decide() on the stock's two days.parquet files, rows limited to a..b. The ICICI days Kite has no minutes for
-    are checked on their stored bars too (icici_mixed_days), so a mixed day is refused before its label is written."""
+    """decide() on the stock's three days.parquet files (Kite, ICICI, Dhan), rows limited to a..b. The ICICI days
+    Kite has no minutes for are checked on their stored bars too (icici_mixed_days), so a mixed day is refused before
+    its label is written. A missing Dhan folder or file gives dhan=None (never an error, nothing created)."""
     traded = {d for d in traded if (a is None or d >= a) and (b is None or d <= b)}
     kite = _in_range(read_side(ms.stock_dir(folder, sid), KITE_COLUMNS), a, b)
     icici = _in_range(read_side(st.stock_dir(folder, sid), ICICI_COLUMNS), a, b)
+    dhan = _in_range(read_side(ds.stock_dir(ds.out_dir(folder), sid), DHAN_COLUMNS), a, b)
     c = dict(ctx.of(sid))
     if icici is not None and len(icici):
         k_has = set() if kite is None else {d for d, n in zip(kite["date"], kite["minute_rows"]) if (n or 0) > 0}
         want = {d for d, n in zip(icici["date"], icici["minute_rows"]) if (n or 0) > 0 and d not in k_has}
         c["icici_mixed"] = icici_mixed_days(folder, sid, want)
-    return decide(traded, kite, icici, c)
+    return decide(traded, kite, icici, c, dhan)
 
 
 def day_sources(key, start=None, end=None, folder=None, context=None):
@@ -266,10 +336,12 @@ def day_sources(key, start=None, end=None, folder=None, context=None):
 def load_minute_best(key, start=None, end=None, prices="raw", clean=True, regular_hours=True, include_no_trade=False,
                      folder=None, context=None):
     """1-minute bars of one company, each day from exactly one source (day_sources): columns ts, open, high, low,
-    close, volume, security_id, symbol, source (KITE / ICICI), day_flags. prices "raw" / "ours" and clean pass
-    through to minute_store.load_minute and icici_store.load_minute_icici. regular_hours: bars outside 09:15-15:29
-    dropped, except on a special-session day (the calendar). include_no_trade: also the NO_BHAV_ROW days.
-    attrs["days"] = the day table, attrs["clean"] = {source: clean counts}. NoMinuteData when no day has bars."""
+    close, volume, security_id, symbol, source (KITE / ICICI / DHAN), day_flags. prices "raw" / "ours" and clean pass
+    through to minute_store.load_minute, icici_store.load_minute_icici and dhan_store.load_minute_dhan.
+    regular_hours: bars outside 09:15-15:29 dropped, except on a special-session day (the calendar).
+    include_no_trade: also the NO_BHAV_ROW days. attrs["days"] = the day table, attrs["clean"] = {source: clean
+    counts} (DHAN only when DHAN days were loaded). A Dhan zero-volume bar is a minute without a trade: it stays
+    with volume 0. NoMinuteData when no day has bars."""
     if prices not in PRICES:
         raise ValueError(f"prices must be one of {', '.join(PRICES)}")
     folder = folder or config.equity_data_dir()
@@ -277,7 +349,7 @@ def load_minute_best(key, start=None, end=None, prices="raw", clean=True, regula
     sid = days.attrs["security_id"]
     use = days if include_no_trade else days[days["traded"]]
     parts, cleaned = [], {}
-    for src, loader in ((KITE, ms.load_minute), (ICICI, st.load_minute_icici)):
+    for src, loader in ((KITE, ms.load_minute), (ICICI, st.load_minute_icici), (DHAN, ds.load_minute_dhan)):
         want = use[use["source"] == src]
         if not len(want):
             continue
@@ -290,7 +362,7 @@ def load_minute_best(key, start=None, end=None, prices="raw", clean=True, regula
         m["source"] = src
         parts.append(m[BAR_COLUMNS[:-1]])
     if not parts or not sum(len(p) for p in parts):
-        raise ms.NoMinuteData(f"{sid}: no minute bars from Kite or ICICI between {start or 'start'} and "
+        raise ms.NoMinuteData(f"{sid}: no minute bars from Kite, ICICI or Dhan between {start or 'start'} and "
                               f"{end or 'end'} (see day_sources for the reasons).")
     out = pd.concat(parts, ignore_index=True)
     dup = set(out.loc[out["ts"].duplicated(keep=False), "ts"].dt.date)
@@ -317,6 +389,7 @@ def load_minute_best(key, start=None, end=None, prices="raw", clean=True, regula
 
 def lock_paths(folder):
     return {"Kite store": mp.lock_path(folder), "ICICI store": st.lock_path(folder),
+            "Dhan store": ds.lock_path(ds.out_dir(folder)),
             "equity update": os.path.join(folder, UPDATE_LOCK),
             "bhavcopy store": os.path.join(mp.store_dir(folder), ".lock")}
 
@@ -389,9 +462,9 @@ def report(folder=None, out=None, stocks=None, log=print, now=None):
         report_lines.append(str(x))
 
     cur, peak = md.memory()
-    say(f"Combined Kite + ICICI day sources (read only), {now:%Y-%m-%d %H:%M} IST, folder {folder}")
+    say(f"Combined Kite + ICICI + Dhan day sources (read only), {now:%Y-%m-%d %H:%M} IST, folder {folder}")
     say(f"securities: {len(ids)}; with traded days {len(traded)}; memory after the bhavcopy {cur / 2**20:.0f} MB")
-    summ, by_stock, none_rows, over_rows, nobhav_rows = [], [], [], [], []
+    summ, by_stock, none_rows, over_rows, nobhav_rows, dhan_rows = [], [], [], [], [], []
     by_date = {}
     for n, sid in enumerate(ids, 1):
         t = stock_sources(folder, sid, traded.get(sid, set()), ctx)
@@ -404,20 +477,24 @@ def report(folder=None, out=None, stocks=None, log=print, now=None):
         de = tr[(tr["source"] == KITE) & _has(tr["kite_label"], "DAY_EMPTY")]
         by_stock.append({"security_id": sid, "symbol": sym, "traded_days": len(tr),
                          "kite": int((tr["source"] == KITE).sum()), "icici": int((tr["source"] == ICICI).sum()),
-                         "none": int((tr["source"] == NONE).sum()), "both": len(both),
-                         "kite_day_empty": len(de), "no_bhav_row": len(nb), "frozen": bool(t["frozen"].iat[0]),
+                         "dhan": int((tr["source"] == DHAN).sum()), "none": int((tr["source"] == NONE).sum()),
+                         "both": len(both), "kite_day_empty": len(de), "no_bhav_row": len(nb),
+                         "frozen": bool(t["frozen"].iat[0]),
                          "first_day": min(tr["date"]) if len(tr) else "", "last_day": max(tr["date"]) if len(tr) else ""})
         if len(tr):
             g = tr.assign(year=[d.year for d in tr["date"]]).groupby(["year", "source", "reason"]).size()
             summ.append(g.rename("days").reset_index().assign(security_id=sid))
             for (d, src), k in tr.groupby(["date", "source"]).size().items():
-                row = by_date.setdefault(d, {KITE: 0, ICICI: 0, NONE: 0, NO_BHAV_ROW: 0})
+                row = by_date.setdefault(d, {KITE: 0, ICICI: 0, DHAN: 0, NONE: 0, NO_BHAV_ROW: 0})
                 row[src] += int(k)
         for d in nb["date"]:
-            by_date.setdefault(d, {KITE: 0, ICICI: 0, NONE: 0, NO_BHAV_ROW: 0})[NO_BHAV_ROW] += 1
+            by_date.setdefault(d, {KITE: 0, ICICI: 0, DHAN: 0, NONE: 0, NO_BHAV_ROW: 0})[NO_BHAV_ROW] += 1
         x = tr[tr["source"] == NONE]
         if len(x):
             none_rows.append(x[["date", "reason", "kite_label", "icici_label"]].assign(security_id=sid, symbol=sym))
+        dh = tr[tr["source"] == DHAN]
+        if len(dh):
+            dhan_rows.append(dh[["date", "reason", "dhan_label", "dhan_bars"]].assign(security_id=sid, symbol=sym))
         if len(both):
             over_rows.append(both[["date", "source", "kite_label", "icici_label", "kite_bars", "icici_bars"]]
                              .assign(security_id=sid, symbol=sym))
@@ -428,8 +505,8 @@ def report(folder=None, out=None, stocks=None, log=print, now=None):
             cur, peak = md.memory()
             log(f"  {n}/{len(ids)} stocks, memory {cur / 2**20:.0f} MB (peak {peak / 2**20:.0f})")
 
-    bs = pd.DataFrame(by_stock, columns=["security_id", "symbol", "traded_days", "kite", "icici", "none", "both",
-                                         "kite_day_empty", "no_bhav_row", "frozen", "first_day", "last_day"])
+    bs = pd.DataFrame(by_stock, columns=["security_id", "symbol", "traded_days", "kite", "icici", "dhan", "none",
+                                         "both", "kite_day_empty", "no_bhav_row", "frozen", "first_day", "last_day"])
     sm_cols = ["year", "source", "reason", "stocks", "days"]
     if summ:
         s = pd.concat(summ, ignore_index=True)
@@ -444,6 +521,7 @@ def report(folder=None, out=None, stocks=None, log=print, now=None):
         return pd.concat(rows, ignore_index=True)[cols]
 
     none_df = frame(none_rows, ["security_id", "symbol", "date", "reason", "kite_label", "icici_label"])
+    dhan_df = frame(dhan_rows, ["security_id", "symbol", "date", "reason", "dhan_label", "dhan_bars"])
     over_df = frame(over_rows, ["security_id", "symbol", "date", "source", "kite_label", "icici_label", "kite_bars",
                                 "icici_bars"])
     nb_df = frame(nobhav_rows, ["security_id", "symbol", "date", "source", "kite_label", "icici_label", "kite_bars",
@@ -452,16 +530,17 @@ def report(folder=None, out=None, stocks=None, log=print, now=None):
         nb_df.insert(3, "weekday", [d.strftime("%a") for d in nb_df["date"]])
     else:
         nb_df.insert(3, "weekday", pd.Series(dtype=object))
-    bd = pd.DataFrame([{"date": d, "kite": v[KITE], "icici": v[ICICI], "none": v[NONE], "no_bhav_row": v[NO_BHAV_ROW]}
-                       for d, v in sorted(by_date.items())], columns=["date", "kite", "icici", "none", "no_bhav_row"])
+    bd = pd.DataFrame([{"date": d, "kite": v[KITE], "icici": v[ICICI], "dhan": v[DHAN], "none": v[NONE],
+                        "no_bhav_row": v[NO_BHAV_ROW]} for d, v in sorted(by_date.items())],
+                      columns=["date", "kite", "icici", "dhan", "none", "no_bhav_row"])
 
-    tot = {c: int(bs[c].sum()) for c in ("traded_days", "kite", "icici", "none", "both", "kite_day_empty",
+    tot = {c: int(bs[c].sum()) for c in ("traded_days", "kite", "icici", "dhan", "none", "both", "kite_day_empty",
                                          "no_bhav_row")}
     by_src = summary.groupby("source")["days"].sum() if len(summary) else pd.Series(dtype=int)
     none_split = none_df["reason"].value_counts()
     say("")
     say(f"traded stock-days {tot['traded_days']:,} = KITE {tot['kite']:,} + ICICI {tot['icici']:,} + "
-        f"NONE {tot['none']:,}; both sources have minutes on {tot['both']:,}")
+        f"DHAN {tot['dhan']:,} + NONE {tot['none']:,}; both sources have minutes on {tot['both']:,}")
     say(f"Kite DAY_EMPTY days loaded from Kite: {tot['kite_day_empty']:,}; NO_BHAV_ROW days (not loaded by default): "
         f"{tot['no_bhav_row']:,} in {int((bs['no_bhav_row'] > 0).sum())} stocks, "
         f"{int((nb_df['kite_volume'].fillna(0) > 0).sum()) if len(nb_df) else 0} of them with Kite volume")
@@ -472,21 +551,24 @@ def report(folder=None, out=None, stocks=None, log=print, now=None):
         say(f"  {r:<45} {k:>10,}")
     say("")
     say("days by source (summary.csv):")
-    for src in (KITE, ICICI, NONE):
+    for src in (KITE, ICICI, DHAN, NONE):
         say(f"  {src:<6} {int(by_src.get(src, 0)):>12,}")
     checks = [
-        ("traded = KITE + ICICI + NONE", tot["traded_days"], tot["kite"] + tot["icici"] + tot["none"]),
+        ("traded = KITE + ICICI + DHAN + NONE", tot["traded_days"],
+         tot["kite"] + tot["icici"] + tot["dhan"] + tot["none"]),
         ("summary.csv days = by_stock traded_days", int(summary["days"].sum()) if len(summary) else 0,
          tot["traded_days"]),
         ("summary KITE = by_stock kite", int(by_src.get(KITE, 0)), tot["kite"]),
         ("summary ICICI = by_stock icici", int(by_src.get(ICICI, 0)), tot["icici"]),
+        ("summary DHAN = by_stock dhan", int(by_src.get(DHAN, 0)), tot["dhan"]),
         ("summary NONE = by_stock none", int(by_src.get(NONE, 0)), tot["none"]),
         ("none_days.csv rows = by_stock none", len(none_df), tot["none"]),
+        ("dhan_days.csv rows = by_stock dhan", len(dhan_df), tot["dhan"]),
         ("NONE reasons sum = by_stock none", int(none_split.sum()), tot["none"]),
         ("overlap.csv rows = by_stock both", len(over_df), tot["both"]),
         ("no_bhav_row.csv rows = by_stock no_bhav_row", len(nb_df), tot["no_bhav_row"]),
-        ("by_date traded = by_stock traded_days", int(bd[["kite", "icici", "none"]].to_numpy().sum()),
-         tot["traded_days"]),
+        ("by_date traded = by_stock traded_days",
+         int(bd[["kite", "icici", "dhan", "none"]].to_numpy().sum()), tot["traded_days"]),
         ("by_date no_bhav_row = by_stock no_bhav_row", int(bd["no_bhav_row"].sum()), tot["no_bhav_row"]),
     ]
     say("")
@@ -509,6 +591,7 @@ def report(folder=None, out=None, stocks=None, log=print, now=None):
     sm.write_csv(bd, os.path.join(out, "by_date.csv"))
     sm.write_csv(over_df, os.path.join(out, "overlap.csv"))
     sm.write_csv(none_df, os.path.join(out, "none_days.csv"))
+    sm.write_csv(dhan_df, os.path.join(out, "dhan_days.csv"))
     sm.write_csv(nb_df, os.path.join(out, "no_bhav_row.csv"))
     sm.write_text(os.path.join(out, "report.txt"), "\n".join(report_lines) + "\n")
     log(f"written: {out}")
@@ -519,7 +602,7 @@ def report(folder=None, out=None, stocks=None, log=print, now=None):
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m backfill.equity.minute_combined",
-                                description="Combined Kite + ICICI 1-minute day sources (read only).")
+                                description="Combined Kite + ICICI + Dhan 1-minute day sources (read only).")
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("report", help="counts per source and reason; writes only a new output folder")
     r.add_argument("--folder", help="equity data folder (absolute; default EQUITY_DATA_DIR)")

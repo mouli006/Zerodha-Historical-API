@@ -20,6 +20,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 import config
+from backfill.equity import adjustments as adj
 from backfill.equity import fo_list as fl
 from backfill.equity import minute_download as md
 from backfill.equity import minute_plan as mp
@@ -27,6 +28,7 @@ from backfill.equity import minute_store as ms
 from backfill.equity import security_master as sm
 
 OUT = "equity_1min_dhan"
+PRICES = ("raw", "ours")
 DATA = "data"
 DAYS_FILE = ms.DAYS_FILE
 MINUTE_COLUMNS = ms.MINUTE_COLUMNS
@@ -202,10 +204,15 @@ def write_day(root, sid, day, frame, row, refetch=False, stamp=""):
     return int(same.sum())
 
 
-def load_minute_dhan(sid, start=None, end=None, root=None, clean=True):
-    """Dhan 1-minute candles of one security_id from start to end (dates, inclusive), as stored (raw prices). Only
-    days with a days.parquet row; columns ts, open, high, low, close, volume, security_id, symbol, source ("DHAN")."""
-    root = root or out_dir()
+def load_minute_dhan(sid, start=None, end=None, root=None, clean=True, prices="raw", folder=None):
+    """Dhan 1-minute candles of one security_id from start to end (dates, inclusive): prices "raw" (as stored) or
+    "ours" (raw, adjusted with our factors: prices divided by the day's cumulative factor, volume times it). Only
+    days with a days.parquet row; columns ts, open, high, low, close, volume, security_id, symbol, source ("DHAN").
+    folder: the equity data folder (default EQUITY_DATA_DIR); root defaults to dhan_store.out_dir(folder)."""
+    if prices not in PRICES:
+        raise ValueError(f"prices must be one of {', '.join(PRICES)}")
+    folder = folder or config.equity_data_dir()
+    root = root or out_dir(folder)
     a = sm.as_date(start) if start else None
     b = sm.as_date(end) if end else None
     days = read_days(root, sid)
@@ -224,6 +231,12 @@ def load_minute_dhan(sid, start=None, end=None, root=None, clean=True):
     m = m.merge(days[["date", "symbol"]], on="date", how="inner").sort_values("ts", kind="stable") \
         .reset_index(drop=True)
     out = m[MINUTE_COLUMNS].copy()
+    if prices == "ours":
+        f = mp.with_factor(pd.DataFrame({"security_id": sid, "date": m["date"], "_i": np.arange(len(m))}),
+                           adj.load_factors(folder)["factors"]).sort_values("_i")["our_factor"].to_numpy(float)
+        for c in ("open", "high", "low", "close"):
+            out[c] = out[c] / f
+        out["volume"] = out["volume"] * f
     out["security_id"] = sid
     out["symbol"] = m["symbol"].to_numpy()
     out["source"] = "DHAN"

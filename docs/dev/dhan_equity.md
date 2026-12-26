@@ -2,9 +2,9 @@
 
 Dhan is a third source of NSE equity 1-minute candles, downloaded **every day for every live stock, next to Kite**
 (D257). After about a month of daily Dhan-vs-Kite reports, the project decides whether to keep Kite for equity.
-Part 1 (this page) is the client, the store, the daily `update` and the read-only `compare`. Part 2 comes later and
-covers the combined loader (`minute_combined.py`), the audit (`audit.py`, `audit_prices.py`) and any backfill of
-older days.
+Part 1 (this page) is the client, the store, the daily `update` and the read-only `compare`. Part 2 (built, #260
+part 2) plugs Dhan into the combined loader (`minute_combined.py`) and the audit (`audit.py`); the price and hole
+checks for Dhan days and any backfill of older days remain open.
 
 Modules: `backfill/equity/dhan_client.py`, `dhan_scrip.py`, `dhan_store.py`, `dhan_update.py`; CLI `dhan_equity.py`.
 Equity code never imports the F&O client `backfill/dhan_api.py` (`tests/test_equity_imports.py`). The few lines
@@ -157,7 +157,9 @@ python dhan_equity.py compare --date YYYY-MM-DD [--out ABS] [--folder ABS] [--ro
 **Writing order:** the bars are written before the row. Bars of a day left without a row (a run killed between the
 two writes) are replaced at the next run.
 
-`dhan_store.load_minute_dhan(sid, start, end, root)` returns the stored bars (raw prices), source `DHAN`.
+`dhan_store.load_minute_dhan(sid, start, end, root, clean=True, prices="raw", folder=None)` returns the stored bars,
+source `DHAN`. `prices="raw"` is as stored; `"ours"` divides prices by our factor and multiplies volume by it (like
+`icici_store.load_minute_icici`); with `folder` and no `root`, the root is `dhan_store.out_dir(folder)`.
 
 ### Labels (flags only; `OK` when none)
 
@@ -195,8 +197,8 @@ about 2,154 of 2,629 stocks every day and hide the real labels).
   BHANDARI 09:25: 2,603 shares at 2.60 are in Dhan's 09:25 but in Kite's 09:26.
 - Still open: Dhan's 09:15 holds more volume than Kite's on 1,102 stocks (the pre-open trade?), and day volumes
   without 09:15 differ on 1,737 stocks. So `BARS` and Δ close per minute will keep showing this lag.
-- **Part 2:** the loader that plugs Dhan into the combined data must treat a fill bar as "no trade", like Kite's
-  zero-volume bars (P185).
+- **Part 2:** the loader that plugs Dhan into the combined data treats a fill bar as "no trade", like Kite's
+  zero-volume bars (P185): it stays in the result with volume 0.
 
 ## Running it (rule 32)
 
@@ -208,9 +210,25 @@ about 2,154 of 2,629 stocks every day and hide the real labels).
 `update` refuses while their locks are held. Run it in the evening after `equity_update.py` has stored the day's
 bhavcopy and master. About 2,650 calls take ~11 minutes at 4 requests a second.
 
-## Part 2 (later task)
+## Part 2 (built, #260 part 2)
 
-- Plug Dhan into `minute_combined.py` in the order Kite → ICICI → Dhan (D256).
-- Teach the audit a three-part reason `<kite>+<icici>+<dhan>`.
-- Run the #251 price check on the Dhan store.
-- Backfill older days (Dhan keeps about 5 years).
+- **Combined loader** (`minute_combined.py`): order Kite → ICICI → Dhan, one source per stock-day (D256). A Dhan day
+  is used only when Kite has no minutes, ICICI does not serve it and the Dhan row is usable: not `NOT_IN_DHAN`, has
+  minutes and session volume, all six session / bhavcopy prices present and > 0, close within 5 % of `bhav_last` and
+  high / low within 20 % of `bhav_high` / `bhav_low` (never the SBCL 2026-12-23 bonus-adjusted day: 388.35 against
+  1,165.10). `decide(..., dhan=None)` returns `dhan_label`, `dhan_bars`, `dhan_volume`; NONE reasons get a third
+  part `<kite>+<icici>+<dhan>` when Dhan has a row that day. `load_minute_dhan` gained `prices` (`"raw"` / `"ours"`)
+  and `folder`; `load_minute_best` loads DHAN days the same way; a Dhan zero-volume bar stays with volume 0. The
+  report adds a `dhan` count, `dhan_days.csv` and the Dhan store lock. See docs/dev/equity_minute_combined.md.
+- **Audit** (`audit.py`): DHAN days are counted in the flags and listed in `dhan_days.csv` with the line "Dhan days
+  loaded (no Kite, no ICICI minutes): N in M stocks (dhan_days.csv); not covered by the price and hole checks". A DHAN
+  day newer than the newest Kite day is `UPDATE_PENDING` (evidence `DHAN until the Kite update; <reason>`), a not
+  yet finished day `NOT_FINISHED`; any other DHAN day is no gap. `classify_equity` accepts the three-part reason and
+  decides on the Kite and ICICI parts only, keeping the Dhan part at the end of the evidence. `audit_prices.py` and
+  `audit_minutes.py` are unchanged and still check only KITE / ICICI days. See docs/dev/data_audit.md.
+- Tests: `tests/test_dhan_loader_260.py`.
+
+**Still open:**
+- The #251 price check and the #252 hole check for Dhan days (they look only at KITE / ICICI days today).
+- Backfill of older days (Dhan keeps about 5 years).
+- A price guard for Kite or ICICI days (#282).

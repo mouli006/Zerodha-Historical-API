@@ -304,18 +304,22 @@ def equity_tables(folder, ids, log=print):
 
 
 def classify_equity(reason, day, sid, manual, newest_kite, now, plan_days=None):
-    """(reason, evidence, clears_when) of one NONE traded day; reason = the combined '<kite>+<icici>' reason.
-    plan_days: the stock's dates on the ICICI plan's day list; NOT_IN_ICICI is VENDOR only on those days, any other
-    day is UNEXPLAINED '<kite>+NOT_IN_ICICI_AFTER_PLAN' (a Kite miss after the plan was built)."""
+    """(reason, evidence, clears_when) of one NONE traded day; reason = the combined '<kite>+<icici>' or
+    '<kite>+<icici>+<dhan>' reason. plan_days: the stock's dates on the ICICI plan's day list; NOT_IN_ICICI is
+    VENDOR only on those days, any other day is UNEXPLAINED '<kite>+NOT_IN_ICICI_AFTER_PLAN' (a Kite miss after the
+    plan was built). Only the Kite and ICICI parts decide; a Dhan part is kept at the end of the evidence."""
+    parts = str(reason).split("+")
+    kite_part = parts[0]
+    icici = parts[1] if len(parts) > 1 else ""
+    suffix = "+" + "+".join(parts[2:]) if len(parts) > 2 else ""
     hit = manual.hit("equity", sid, day, now.date())
     if hit:
-        return hit
+        return hit[0], hit[1] + suffix, hit[2]
     t = time_reason("equity", day, newest_kite, now)
     if t:
         return t[0], reason, t[1]
-    kite_part, icici = reason.split("+", 1) if "+" in reason else (reason, "")
     if icici == "NOT_IN_ICICI" and day not in (plan_days or ()):
-        return UNEXPLAINED, f"{kite_part}+{AFTER_PLAN}", ""
+        return UNEXPLAINED, f"{kite_part}+{AFTER_PLAN}{suffix}", ""
     r = ICICI_PART.get(icici)
     if r:
         return r, reason, CLEARS.get(r, "")
@@ -324,8 +328,13 @@ def classify_equity(reason, day, sid, manual, newest_kite, now, plan_days=None):
 
 def audit_equity(folder, ids, symbols, manual, now, log=print, plan_days=None, prices=None, holes=None):
     """prices: an audit_prices.PriceCheck fed with every stock's day table (#251, a flag only; never raises).
-    holes: an audit_minutes.HoleCheck fed the same way (#252, a flag only; never raises)."""
-    none_rows, flags = [], {"day_empty": 0, "no_bhav_row": 0, "frozen": 0, "stocks": 0, "traded": 0}
+    holes: an audit_minutes.HoleCheck fed the same way (#252, a flag only; never raises). DHAN days are counted in
+    flags and listed in flags["dhan_days"]; a DHAN day newer than the newest Kite day (or not yet finished) is a
+    WAITING gap (Kite may still deliver it), any other DHAN day is no gap."""
+    none_rows, dhan_rows = [], []
+    flags = {"day_empty": 0, "no_bhav_row": 0, "frozen": 0, "stocks": 0, "traded": 0, "dhan": 0, "dhan_stocks": 0,
+             "dhan_columns": False}
+    dhan_sids = set()
     newest = None
     for sid, t in equity_tables(folder, ids, log):
         if t is None or not len(t):
@@ -339,6 +348,8 @@ def audit_equity(folder, ids, symbols, manual, now, log=print, plan_days=None, p
         flags["traded"] += len(tr)
         flags["no_bhav_row"] += int((~t["traded"]).sum())
         flags["frozen"] += int(bool(t["frozen"].iat[0]))
+        flags["dhan_columns"] = flags["dhan_columns"] or all(c in t.columns for c in ("dhan_label", "dhan_bars",
+                                                                                     "dhan_volume"))
         kite = tr[tr["source"] == mc.KITE]
         flags["day_empty"] += int(sum("DAY_EMPTY" in str(x).split("|") for x in kite["kite_label"]))
         if len(kite):
@@ -346,11 +357,27 @@ def audit_equity(folder, ids, symbols, manual, now, log=print, plan_days=None, p
             newest = m if newest is None or m > newest else newest
         for d, r in zip(tr.loc[tr["source"] == mc.NONE, "date"], tr.loc[tr["source"] == mc.NONE, "reason"]):
             none_rows.append((sid, d, r))
+        dh = tr[tr["source"] == mc.DHAN]
+        if len(dh):
+            flags["dhan"] += len(dh)
+            dhan_sids.add(sid)
+            labels = dh["dhan_label"] if "dhan_label" in dh else [""] * len(dh)
+            bars = dh["dhan_bars"] if "dhan_bars" in dh else [0] * len(dh)
+            for d, r, lab, b in zip(dh["date"], dh["reason"], labels, bars):
+                dhan_rows.append((sid, symbols.get(sid, ""), d, r, "" if pd.isna(lab) else str(lab),
+                                  0 if pd.isna(b) else int(b)))
     gaps = []
     for sid, d, r in none_rows:
         reason, ev, clears = classify_equity(r, d, sid, manual, newest, now, (plan_days or {}).get(sid, set()))
         gaps.append(gap("equity", d, reason, ev, sid, symbols.get(sid, ""), clears=clears))
+    for sid, sym, d, r, _, _ in dhan_rows:
+        t = time_reason("equity", d, newest, now)
+        if t:
+            ev = r if t[0] == "NOT_FINISHED" else f"DHAN until the Kite update; {r}"
+            gaps.append(gap("equity", d, t[0], ev, sid, sym, clears=t[1]))
     flags["newest_kite"] = newest
+    flags["dhan_stocks"] = len(dhan_sids)
+    flags["dhan_days"] = dhan_rows
     return gaps, flags
 
 
@@ -798,6 +825,8 @@ def run(folder, stores=STORES, fno_folder=None, raw_kite=None, raw_dhan=None, ou
         e = notes["equity"]
         say(f"  equity: stocks {e['stocks']:,}, traded stock-days {e['traded']:,}, newest Kite day {e['newest_kite']}")
         say(f"  Kite DAY_EMPTY days loaded from Kite: {e['day_empty']:,}")
+        say(f"  Dhan days loaded (no Kite, no ICICI minutes): {e['dhan']:,} in {e['dhan_stocks']:,} stocks "
+            f"(dhan_days.csv); not covered by the price and hole checks")
         say(f"  NO_BHAV_ROW days (minutes, no bhavcopy row; not loaded by default): {e['no_bhav_row']:,}")
         say(f"  frozen stocks (token review PENDING / REJECTED): {e['frozen']:,}")
         vp, vn = newest_vendor_days(folder)
@@ -876,6 +905,10 @@ def run(folder, stores=STORES, fno_folder=None, raw_kite=None, raw_dhan=None, ou
     sm.write_csv(df[df["kind"] == UNEXPLAINED], os.path.join(out, "unexplained.csv"))
     sm.write_csv(df[df["kind"] == "WAITING"], os.path.join(out, "waiting.csv"))
     sm.write_csv(chg, os.path.join(out, "changes.csv"))
+    if "equity" in notes and (notes["equity"].get("dhan_columns") or notes["equity"].get("dhan", 0)):
+        sm.write_csv(pd.DataFrame(notes["equity"]["dhan_days"],
+                                  columns=["security_id", "symbol", "date", "reason", "dhan_label", "dhan_bars"]),
+                     os.path.join(out, "dhan_days.csv"))
     if fno_tables:
         sm.write_csv(fno_tables[0], os.path.join(out, "fno_missing_contracts.csv"))
         sm.write_csv(fno_tables[1], os.path.join(out, "fno_contracts_summary.csv"))
