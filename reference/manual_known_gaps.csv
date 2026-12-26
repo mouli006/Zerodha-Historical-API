@@ -13,3 +13,6 @@ equity,S001079,IMPEXFERRO,,2026-11-16,2026-11-16,P65_RETRY,P65,2026-11-22,Monday
 equity,S003262,CLCIND,,2026-11-16,2026-11-16,P65_RETRY,P65,2026-11-22,Monday-only stock; weekend retry (D156)
 equity,S000511,UNIVAFOODS,,2026-11-16,2026-11-16,P65_RETRY,P65,2026-11-22,Monday-only stock; weekend retry (D156)
 fno,,,NIFTY,2026-11-08,2026-11-09,LOST,P188,,"both sources (Kite + Dhan); Dhan rolling holds only the 9-Nov-expiry ATM +-10 strikes (#219), outside the backtest store"
+fno_contract,,,NIFTY,2026-10-12,2026-10-12,LOST,P201,,"Dhan without: NIFTY2435027OCT26PE missing (NSE volume 2; in Dhan with at volume 0)"
+fno_contract,,,SENSEX,2026-11-08,2026-11-08,LOST,P219,,"Muhurat: 10 traded contracts missing in Dhan; Kite with holds all 10 at volume 0"
+fno_contract,,,NIFTY,2026-12-21,2026-12-21,LOST,P313,,"NIFTY2850026JUN29CE missing in Dhan, with and without"

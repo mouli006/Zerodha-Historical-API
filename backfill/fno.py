@@ -42,7 +42,9 @@ SPOT_TOKENS = {"NIFTY": 256265, "SENSEX": 265}
 TYPES = {"FUT", "CE", "PE"}
 MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 WINDOW = (dtime(9, 0), dtime(16, 0))   # every row Kite returns in this window is kept
-READY_AT = dtime(15, 40)               # IST; today's run is refused before this
+READY_AT = dtime(15, 40)               # IST; today's run is refused before this (days up to 2026-12-06)
+LATE_CLOSE_FROM = date(2026, 12, 7)    # from this day F&O trades to 15:45 (P260): the last 1-minute bar is 15:44
+READY_AT_LATE = dtime(15, 45)          # IST; the same limit from LATE_CLOSE_FROM on
 AUTO_BHAV = True                       # Kite runs fetch and check the day's NSE/BSE bhavcopy (tests turn it off)
 SESSION = ("09:15:00", "15:30:00")     # bars used for the futures O/H/L/C in the summary
 MAX_TRIES = 3
@@ -83,11 +85,17 @@ def today_ist(now=None):
     return (now or now_ist()).astimezone(IST).date()
 
 
+def ready_at(day):
+    """The time (IST) from which day itself can be downloaded: 15:40, from 2026-12-07 on 15:45 (P260)."""
+    return READY_AT_LATE if day >= LATE_CLOSE_FROM else READY_AT
+
+
 def too_early(run_date, now=None):
-    """Message if run_date is today and it is before READY_AT IST (the day isn't over yet), else ""."""
+    """Message if run_date is today and it is before ready_at() IST (the day isn't over yet), else ""."""
     now = (now or now_ist()).astimezone(IST)
-    if run_date == now.date() and now.time() < READY_AT:
-        return f"Too early: today's candles can be downloaded after {READY_AT:%H:%M} IST (it is {now:%H:%M} IST)."
+    ready = ready_at(now.date())
+    if run_date == now.date() and now.time() < ready:
+        return f"Too early: today's candles can be downloaded after {ready:%H:%M} IST (it is {now:%H:%M} IST)."
     return ""
 
 
@@ -209,7 +217,7 @@ def holidays_logged(data_root, underlying, source="kite"):
 
 def missing_dates(data_root, underlying, window, now=None, source="kite"):
     """Dates in the window without a complete day (summary.csv written and every contract DONE),
-    skipping logged holidays and today before READY_AT. Creates nothing on disk."""
+    skipping logged holidays and today before ready_at(). Creates nothing on disk."""
     skip = holidays_logged(data_root, underlying, source)
     out, d = [], window.min_date
     while d <= window.max_date:
@@ -856,7 +864,7 @@ GATE_MORNING = dtime(9, 0)   # IST; before this, yesterday's day is asked too (a
 
 
 def gate_days(dates, now=None):
-    """The days of dates whose bhavcopy is asked before a start: today (from READY_AT IST; earlier, today is
+    """The days of dates whose bhavcopy is asked before a start: today (from ready_at() IST; earlier, today is
     refused or skipped as too early anyway), and yesterday before GATE_MORNING IST. Older days are not asked:
     their bhavcopy is out by then, and a 404 there means a holiday (the run's own holiday check handles it)."""
     now = (now or now_ist()).astimezone(IST)
@@ -1433,7 +1441,7 @@ def run_missing(api_key, access_token, data_root, speed, underlying="NIFTY", log
     logged, so the next run skips them). Same statuses as run_daily.
 
     dates: run these days instead (a range picked on the dashboard), minus logged holidays and
-    today before READY_AT; saved days run again and skip their saved contracts.
+    today before ready_at(); saved days run again and skip their saved contracts.
     trim_to_bhav (None = the setting) is used for every day; derive_to (see run_daily) too; each day's
     download_day takes "wait for the bhavcopy" from the job (job_fields wait_bhav). Ends "no_bhav" (CLI exit 1)
     when a day was not started because its bhavcopy was not published, unless a day had failed contracts."""
@@ -1619,30 +1627,43 @@ def refetch_no_trade(api_key, access_token, run_date, data_root, speed, underlyi
     return status, line
 
 
+def saved_lists(day_dir):
+    """The day's saved instrument lists (instruments_*.csv), the newest first: the lists fetched on a later date
+    (..._fetched_<date>.csv, newest date first), then the day's own list."""
+    def fetched(path):
+        name = os.path.basename(path)[:-len(".csv")]
+        return name.rsplit("_fetched_", 1)[1] if "_fetched_" in name else ""
+    return sorted(sorted(glob.glob(os.path.join(day_dir, "instruments_*.csv"))), key=fetched, reverse=True)
+
+
 def redownload_contract(api_key, access_token, run_date, data_root, contract, underlying="NIFTY",
                         speed=2.5, log=print, keep_zero=False, kite=None, source="kite", derive_to=None):
     """Fetch one contract (our file name, e.g. NIFTY2500013OCT26CE) for run_date again, e.g. one the
     bhavcopy check found missing. Only while Kite (or Dhan, source="dhan" with kite=DhanClient) still
-    serves it (expiry today or later). The caller holds the lock. Returns (saved, message)."""
+    serves it (expiry today or later). The contract is looked up in every instrument list saved for the day, newest
+    first (P122: a strike added during the day is only in a later list). The caller holds the lock. Returns
+    (saved, message)."""
     broker = BROKER[source]
     msg = store_mismatch(data_root, keep_zero)
     if msg:
         return False, msg
     folder = day_dir(data_root, underlying, run_date, source)
-    dumps = sorted(glob.glob(os.path.join(folder, "instruments_*.csv"))) if folder else []
+    dumps = saved_lists(folder) if folder else []
     if not dumps:
         return False, f"{run_date} has no saved instrument list; download the day first."
-    with open(dumps[0], newline="", encoding="utf-8") as f:
-        saved_list = list(csv.DictReader(f))
-    contracts = select_contracts(saved_list, underlying, run_date)
     found = None
-    for c in contracts:
-        try:
-            name, path = contract_file(folder, c, underlying)
-        except ValueError:
-            continue
-        if name == contract:
-            found = (c, path)
+    for dump in dumps:
+        with open(dump, newline="", encoding="utf-8") as f:
+            saved_list = list(csv.DictReader(f))
+        for c in select_contracts(saved_list, underlying, run_date):
+            try:
+                name, path = contract_file(folder, c, underlying)
+            except ValueError:
+                continue
+            if name == contract:
+                found = (c, path)
+                break
+        if found:
             break
     if found is None:
         return False, f"{contract} is not in the instrument list saved for {run_date}."

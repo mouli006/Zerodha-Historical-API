@@ -45,7 +45,9 @@ TICK = 0.05
 # bhavcopy's is the official end of day). Price: max(0.5%, 2 ticks) against Kite's last bar of the day.
 VOLUME_TOL, VOLUME_MIN_LOTS, OI_TOL, PRICE_TOL = 0.01, 5, 0.03, 0.005
 REGULAR_END = "15:30:00"   # Kite labels candles by start time: the 15:29 candle is the last regular one
-LATE_BAR = "15:40:00"      # a last bar before this may miss trades the exchange counted
+LATE_BAR = "15:39:00"      # the last bar a contract can have; only an earlier last bar can miss trades (P232)
+LATE_BAR_NEW = "15:44:00"  # the same from fno.LATE_CLOSE_FROM (2026-12-07) on
+LATE_BAR_EXPIRING = "15:29:00"   # the same from that day on for a contract on its expiry day (it stops at 15:30)
 TRIES = 3
 COMPARE_COLUMNS = ["Contract", "Expiry", "Bucket", "Type", "Strike", "Bhav_volume", "Kite_volume", "Bhav_OI", "Kite_OI",
                    "Bhav_last", "Kite_last", "Kite_last_regular", "Last_bar", "Bhav_close", "Bhav_settle",
@@ -246,11 +248,20 @@ def bucket_namer(items, names, underlying="NIFTY"):
     return lambda kind, expiry: (fut_labels if kind == "FUT" else opt_labels).get(expiry, FAR) if expiry else FAR
 
 
+def last_possible_bar(day, expiry):
+    """The start time of the last 1-minute bar a contract can have on day (None = day not known: the old time)."""
+    if day is None or day < fno.LATE_CLOSE_FROM:
+        return LATE_BAR
+    return LATE_BAR_EXPIRING if expiry == day else LATE_BAR_NEW
+
+
 def compare(bhav_items, day_dir, underlying="NIFTY"):
     """(rows in COMPARE_COLUMNS, counts, units) for every bhavcopy contract and every file on disk.
     Every row gets its expiry Bucket; counts add liquid_missing / liquid_diffs (problems outside Far)
     and far_problems. Grouping only: every difference is still a row and in the totals."""
     files = disk_files(day_dir)
+    folder = fno.parse_day_folder(os.path.basename(os.path.normpath(day_dir)))
+    day = folder[0] if folder else None
     bucket = bucket_namer(bhav_items, files, underlying)
     bhav = {i["name"]: i for i in bhav_items if not i["error"]}
     stats = {n: kite_stats(p) for n, p in files.items()}
@@ -306,7 +317,7 @@ def compare(bhav_items, day_dir, underlying="NIFTY"):
                 if abs(s["last"] - b["last"]) > max(PRICE_TOL * b["last"], 2 * TICK) + 1e-9:
                     flags.append("PRICE_DIFF")
                     counts["price_diffs"] += 1
-                    if s["last_bar"] < LATE_BAR:
+                    if s["last_bar"] < last_possible_bar(day, b["expiry"]):
                         note = "trades after Kite's last bar"
         parsed = None if b else parse_name(name, underlying)   # files the bhavcopy doesn't list
         expiry = b["expiry"] if b else parsed[0] if parsed else None

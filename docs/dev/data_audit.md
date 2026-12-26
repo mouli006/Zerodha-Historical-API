@@ -66,6 +66,7 @@ security_id), fno (key underlying, both sources and both variants), fno_contract
 Start rows (20 Nov): ELPROINTL / DRAGARWQ 2026-11-17 LOST P204; 11 P65 stocks 2026-11-16 P65_RETRY clear_by
 2026-11-22 (each checked: a 16 Nov bhavcopy row; RAJVIR left out, last traded 2026-10-26); NIFTY 2026-11-08..09 LOST
 P188 both sources. COMPINFO (P215) is not added.
+Added 26 Dec (#285): three `fno_contract` LOST rows: NIFTY 2026-10-12 (P201), SENSEX 2026-11-08 (P219), NIFTY 2026-12-21 (P313).
 
 ## Output (`<folder>\analysis\audit_<IST date>[_b, _c ...]\`, each file atomic)
 | file | content |

@@ -85,7 +85,7 @@ How the previous expiry is found:
 - **Fallback** (no history yet, or history too old to cover the previous week): the last weekly expiry weekday before the current week expiry. The weekday is `WEEKLY_EXPIRY_WEEKDAY` in `.env` (default `TUE`; SENSEX: `WEEKLY_EXPIRY_WEEKDAY_SENSEX`, default `THU`). For example, a current week expiry moved to Monday 19 Oct by a holiday gives Tuesday 13 Oct, so the earliest date is 14 Oct. The run log shows a WARNING that the earliest date is estimated. The fallback can only be too cautious, by at most one day, when the previous expiry was itself moved to a Monday.
 
 Other rules:
-- The date is never filled in for you. For today's date, the run starts only from **15:40 IST**. On expiry day the card warns: *Today is expiry. Run after 15:40 or this contract's data is lost.*
+- The date is never filled in for you. For today's date, the run starts only from **15:45 IST** (15:40 for days before 7 Dec 2026, when F&O trading was extended). On expiry day the card warns: *Today is expiry. Run after 15:45 or this contract's data is lost.*
 - At startup the job calls `kite.profile()` to check the access token. If the token is invalid, the job stops and the CLI exits with code 2.
 - The job fetches today's instrument list and keeps NIFTY FUT/CE/PE contracts with an expiry on or after the chosen date. Today's list also has strikes and expiries added after a past day, so by default the job then keeps only the contracts in that day's exchange bhavcopy (see the next point). Each contract is fetched for that date, 09:00 to 16:00 IST, with OI. Every row Kite returns is kept, including pre-open and post-close rows. Requests are throttled (2.5 requests/s by default, at most 3), and network errors and rate limits are retried up to 3 times.
 - A contract with no candles gets **no file** (counted as "No candles" in `run.log`).
@@ -99,14 +99,14 @@ Other rules:
 - **Re-check no-trade contracts for <date>** (switch ON, a saved day; CLI `python nifty_daily.py --refetch-no-trade YYYY-MM-DD`) requests every contract of that day without a file again, skipping those with a file, then re-runs the bhavcopy check if the bhavcopy is saved. Use it for days saved before the switch existed, while their contracts are still live.
 - If the nearest future has no candles, the job asks Kite for the spot index (NIFTY 50 / SENSEX). If the spot has candles, the market was open: the future just did not trade (this happens with BSE's thin SENSEX futures), so it is skipped like any other untraded contract and the day goes on. If the spot is empty too, the day is treated as a **market holiday** or weekend. The day is recorded in `<UNDERLYING>_FnO_1min/holidays.log`, the day folder is removed and the job exits cleanly. **Download all missing days** skips days already in that log.
 - A contract that fails, whether from a Kite error or an unexpected strike that can't be named, is marked failed and the run continues. Failed contracts are retried once at the end. Running a day again skips everything already saved, so you can re-run safely after a crash.
-- **Missing days** are dates in the window without a complete folder (`summary.csv` written and no failed contracts), excluding logged holidays and today before 15:40. They are downloaded one after another, oldest first, with the same lock and rate limit.
+- **Missing days** are dates in the window without a complete folder (`summary.csv` written and no failed contracts), excluding logged holidays and today before 15:45. They are downloaded one after another, oldest first, with the same lock and rate limit.
 
 ### Next expiry and the expiry banner
 Both F&O pages show, above the cards, a line such as `NIFTY next expiry Tue 08 Dec · SENSEX next expiry Thu 03 Dec (Kite = Dhan)`,
 read from the expiry list every evening run saves (no extra Kite or Dhan call). A yellow line appears when Kite and Dhan
 disagree on the next two expiries ("check the exchange circular"), and a quiet line when an expiry is not on its usual weekday
 (e.g. `Mon 09 Nov: one day before the usual Tuesday (Tue 10 Nov), usually an exchange holiday.`). A **yellow banner** shows the
-whole day before an expiry and a **red banner** on the expiry day ("After 15:40 download NIFTY first (Kite, then Dhan), then
+whole day before an expiry and a **red banner** on the expiry day ("After 15:45 download NIFTY first (Kite, then Dhan), then
 SENSEX", rule 33); the red banner goes away once the expiry day is saved in both the Kite and the Dhan store. The page works it
 out when it loads: reload it to refresh. The same, offline, from a terminal: `python nifty_daily.py --expiries`.
 
@@ -178,7 +178,7 @@ NIFTY27OCT26,20261012,09:15:00,25120.5,25140,25110,25135,58955,14046305
 ### Manual run
 The job reads `KITE_ACCESS_TOKEN` from `.env`. Kite tokens expire every day, so sign in on the dashboard before each run.
 ```
-python nifty_daily.py 2026-10-12                       # one day (today's date: after 15:40 IST)
+python nifty_daily.py 2026-10-12                       # one day (today's date: after 15:45 IST)
 python nifty_daily.py 2026-10-12 --folder D:\market_data --speed 2.5
 python nifty_daily.py --missing                        # every allowed day without a complete folder
 python nifty_daily.py --refetch-no-trade 2026-10-07     # contracts of a saved day without a file, again
@@ -231,7 +231,7 @@ The `Status` values:
 - `ZERO_VOLUME_IN_KITE`: there is a file (a kept zero-volume contract) but Kite's total volume is 0 while the bhavcopy shows trades. It counts as a volume difference, not as missing, and is always amber (a known Kite limitation), even when it also gets `VOLUME_DIFF`.
 - `VOLUME_DIFF`: the day's total volume differs by more than 1% **and** by more than 5 lots, so small contracts aren't flagged for a few lots.
 - `OI_DIFF`: the last OI differs by more than 3%. Kite's OI is an intraday snapshot, while the bhavcopy's is the official end-of-day figure.
-- `PRICE_DIFF`: NSE's last price doesn't match the close of Kite's **last bar of the day**, whatever its time, within 0.5% or 2 ticks. Kite labels candles by their start time, so the 15:30 candle already belongs to the post-close session. `Kite_last_regular` is the close of the last candle starting before 15:30 (the 15:29 candle), for reference. `Last_bar` is the start time of Kite's last bar. If that is before 15:40 and the prices differ, `Note` says "trades after Kite's last bar".
+- `PRICE_DIFF`: NSE's last price doesn't match the close of Kite's **last bar of the day**, whatever its time, within 0.5% or 2 ticks. Kite labels candles by their start time, so the 15:30 candle already belongs to the post-close session. `Kite_last_regular` is the close of the last candle starting before 15:30 (the 15:29 candle), for reference. `Last_bar` is the start time of Kite's last bar. If that is before the last bar the contract can have (15:39; from 2026-12-07 15:44, or 15:29 on its expiry day) and the prices differ, `Note` says "trades after Kite's last bar".
 - `BAD_NAME`: the bhavcopy row can't be turned into a file name.
 
 Several statuses are joined with `+`.
@@ -314,7 +314,7 @@ The **Dhan** tab on the sign-in page (`http://127.0.0.1:5000/dhan`) connects a D
 
 1. On web.dhan.co, generate an access token under your profile's DhanHQ Trading APIs. Historical candles need an active Dhan Data API subscription.
 2. Open http://127.0.0.1:5000, click the **Dhan** tab, enter your Dhan Client ID, paste the token and click **Connect Dhan**. The app checks the token with Dhan (it must belong to that Client ID), saves it with its validity and opens the Dhan F&O page.
-3. Pick a date or a range (previous expiry + 1 to today, after 15:40 IST for today), a save folder and a speed (up to 5 requests/s, Dhan's limit), then **Download F&O**, or **Download all missing days**.
+3. Pick a date or a range (previous expiry + 1 to today, after 15:45 IST for today), a save folder and a speed (up to 5 requests/s, Dhan's limit), then **Download F&O**, or **Download all missing days**.
 
 Files go to `<save folder>/NIFTY_FnO_1min_Dhan/` or `SENSEX_FnO_1min_Dhan/`, then `<day folder>/{futures,options}/`, in the same CSV layout as the Kite files (plus `summary.csv`, `run.log`, `zero_volume_contracts.csv` and `instruments_NSE_FNO.csv` / `instruments_BSE_FNO.csv`), so Kite and Dhan data never overwrite each other. Dhan's instrument list also has far strikes the exchange did not list that day; **Download only contracts in the bhavcopy** works exactly as on Kite (the same switch, setting and `--trim-to-bhav` / `--no-trim-to-bhav` flags; see [Which dates can be downloaded](#which-dates-can-be-downloaded)). The two brokers differ only in the speed limit, Dhan's data-plan check and the folder. Running a day again skips saved contracts. Dhan tokens expire: paste a new one on the Dhan tab and start again.
 

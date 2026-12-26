@@ -111,14 +111,14 @@ def banner(nexts, now, saved):
     if red:
         names, order = order_text(red)
         verb = "expires" if len(red) == 1 else "expire"
-        lines.append(f"⚠ {names} {verb} TODAY {fmt(today)}. After {fno.READY_AT:%H:%M} download {order} (rule 33).")
+        lines.append(f"⚠ {names} {verb} TODAY {fmt(today)}. After {fno.ready_at(today):%H:%M} download {order} (rule 33).")
     by_day = {}
     for u in yellow:
         by_day.setdefault(nexts[u], []).append(u)
     for day, us in sorted(by_day.items()):
         names, order = order_text(us)
         verb = "expires" if len(us) == 1 else "expire"
-        lines.append(f"⚠ {names} {verb} on {fmt(day)} (next trading day). That evening after {fno.READY_AT:%H:%M} "
+        lines.append(f"⚠ {names} {verb} on {fmt(day)} (next trading day). That evening after {fno.ready_at(day):%H:%M} "
                      f"download {order} (rule 33).")
     return {"level": "red" if red else "yellow" if yellow else "", "lines": lines}
 

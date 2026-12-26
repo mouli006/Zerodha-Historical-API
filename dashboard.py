@@ -54,7 +54,7 @@ def success():
     underlyings = [{"name": u, "exchange": exch, "bhav": fno.exchange_name(u)} for u, (exch, _) in fno.UNDERLYINGS.items()]
     env = load_env()
     fno_info = {"underlying": "NIFTY", "exchange": fno.UNDERLYINGS["NIFTY"][0], "underlyings": underlyings,
-                "ready_at": fno.READY_AT.strftime("%H:%M"), "today": fno.today_ist().isoformat(),
+                "ready_at": fno.ready_at(fno.today_ist()).strftime("%H:%M"), "today": fno.today_ist().isoformat(),
                 "keep_zero_volume": keep_zero_volume(), "trim_to_bhav": trim_to_bhav(), "wait_for_bhav": wait_for_bhav(),
                 # the F&O card's start folder: .env FNO_RAW_KITE, else the planner's folder
                 "folder": env.get(FNO_RAW_KEYS["kite"]) or form["folder"], **store_info("kite", env),

@@ -18,6 +18,8 @@ python fno_redownload.py DATE --source dhan|kite --underlying NIFTY|SENSEX
 - Missing list: `fno.day_dir` (the same lookup as the check), then `fno.missing_in_kite` (the MISSING_IN_KITE rows
   of `bhavcopy/bhav_compare.csv`). It refuses when there is no check yet, or 0 missing. `--only` names must be in
   that list (case-insensitive on the CLI).
+- Each contract is looked up in every instrument list saved for the day, newest first (`fno.saved_lists`, #285): a
+  strike added during the day is only in a later `..._fetched_<date>.csv`.
 - Left out: contracts that already have a file on disk (`bhav.disk_files`, e.g. saved before an early stop), and
   expired contracts (expiry from the name, `< fno.today_ist()`, the same rule as `redownload_contract`).
   `--limit N` keeps the first N live ones.

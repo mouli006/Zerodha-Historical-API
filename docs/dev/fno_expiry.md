@@ -24,7 +24,7 @@ F&O side only: no equity import, no network, writes nothing.
 - `eve(expiry)` = the last weekday (Mon-Fri) before it (Fri 06 Nov for Mon 09 Nov). Not holiday-aware.
 - `banner(nexts, now, saved)` -> `{"level": "red" | "yellow" | "", "lines": [...]}`:
   - **yellow** the whole eve: `⚠ NIFTY expires on Mon 09 Nov (next trading day). That evening after 15:40 download NIFTY first (Kite, then Dhan), then SENSEX (rule 33).`
-  - **red** on the expiry day: `⚠ NIFTY expires TODAY Mon 09 Nov. After 15:40 download NIFTY first (Kite, then Dhan), then SENSEX (rule 33).`
+  - **red** on the expiry day: `⚠ NIFTY expires TODAY Mon 09 Nov. After 15:40 download NIFTY first (Kite, then Dhan), then SENSEX (rule 33).` The time is `fno.ready_at(day)`: 15:40, from 2026-12-07 on 15:45.
   - both the same day: `⚠ NIFTY and SENSEX expire TODAY ... download NIFTY first (Kite, then Dhan), then SENSEX (Kite, then Dhan) (rule 33).`
   - red ends when the expiring index's expiry-day folder **with summary.csv** exists in both the Kite and the Dhan live
     store (`day_saved`), else at midnight (the date changes).

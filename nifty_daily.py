@@ -1,5 +1,5 @@
 """NIFTY (NFO) or SENSEX (BFO, --underlying SENSEX) F&O 1-minute download. Run it by hand; a date for
-today works after 15:40 IST. After each day the NSE (NIFTY) or BSE (SENSEX) bhavcopy is fetched and checked.
+today works after 15:45 IST. After each day the NSE (NIFTY) or BSE (SENSEX) bhavcopy is fetched and checked.
 
     python nifty_daily.py YYYY-MM-DD [--folder PATH] [--speed 2.5] [--underlying NIFTY|SENSEX]
     python nifty_daily.py --missing  [--folder PATH] [--speed 2.5] [--underlying NIFTY|SENSEX]

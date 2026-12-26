@@ -131,7 +131,7 @@ def dashboard():
     underlyings = [{"name": u, "exchange": fno.exchange_of(u, SOURCE), "bhav": fno.exchange_name(u)}
                    for u in fno.UNDERLYINGS if u in UNDERLYINGS]
     fno_info = {"underlying": "NIFTY", "exchange": fno.exchange_of("NIFTY", SOURCE),
-                "underlyings": underlyings, "ready_at": fno.READY_AT.strftime("%H:%M"),
+                "underlyings": underlyings, "ready_at": fno.ready_at(fno.today_ist()).strftime("%H:%M"),
                 "today": fno.today_ist().isoformat(), "keep_zero_volume": keep_zero_volume(),
                 "trim_to_bhav": trim_to_bhav(), "wait_for_bhav": wait_for_bhav(), "base": raw or "", "variants": VARIANTS,
                 "derive_without": derive_without() if raw else False,
