@@ -65,8 +65,11 @@ def callback():
     return redirect(url_for("dashboard.success"))
 
 
-@bp.route("/logout")
+@bp.route("/logout", methods=["GET", "POST"])
 def logout():
+    # GET (and HEAD) only asks; the session ends on the POSTed form
+    if request.method != "POST":
+        return render_template("logout.html")
     try:
         kite_client().invalidate_access_token()
     except Exception:

@@ -24,7 +24,7 @@ A local Flask app that signs in to Zerodha Kite Connect and downloads historical
 
    ![Sign-in page](docs/screenshots/sign-in.png)
 
-Kite sessions expire every day, so you need to sign in again each day.
+Kite sessions expire every day, so you need to sign in again each day. Clicking **Log out** (or opening `/logout` from the browser history) asks first; the session ends only when you confirm on that page.
 
 ## Downloading data
 1. Under **Stocks**, tick any of: **NSE equity stocks**, **NIFTY 50 spot**, **NIFTY BANK**, **NIFTY FIN SERVICE**, **NIFTY MID SELECT** and **INDIA VIX**. At least one is needed. With equity ticked, you can also include trade-to-trade stocks (`-BE`, `-BZ`) and ETFs (both off by default).

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Log out | Kite Backfill{% endblock %}
+{% block head %}
+<style>
+  .wrap { min-height: 100vh; display: grid; place-items: center; padding: 40px 24px; }
+  .card { width: 100%; max-width: 480px; padding: 36px; }
+  .card h1 { margin: 0 0 14px; font-size: 26px; letter-spacing: -.02em; }
+  .points { margin: 0 0 26px; padding-left: 20px; color: var(--muted); font-size: 14px; }
+  .points li { margin-bottom: 8px; }
+  .actions { display: grid; gap: 12px; }
+  .actions form { margin: 0; }
+  @media (max-width: 560px) {
+    .card { padding: 26px 22px; }
+  }
+</style>
+{% endblock %}
+{% block body %}
+<main class="wrap">
+  <section class="card panel">
+    <h1>Log out of Kite?</h1>
+    <ul class="points">
+      <li>The next morning's Kite 1-minute update will not run until you sign in again.</li>
+      <li>A running Kite download will stop.</li>
+      <li>On a market day the AWS recorder stops recording, because it uses the same Kite session.</li>
+    </ul>
+    <div class="actions">
+      <a class="btn btn-primary btn-block" href="{{ url_for('auth.index') }}">Stay signed in</a>
+      <form method="post" action="{{ url_for('auth.logout') }}">
+        <button class="btn btn-danger btn-block" type="submit">Log out</button>
+      </form>
+    </div>
+  </section>
+</main>
+{% endblock %}

@@ -4,7 +4,7 @@ The Kite login flow, the bulk-download dashboard (planner, live card, folder dia
 job state shared by every job. F&O and bhavcopy UI details are in fno_download.md and fno_bhavcopy_check.md.
 
 ## Kite sign-in
-- Login flow: `GET /` shows the sign-in page (`login.html`) for the API key and secret. `POST /login` saves them to `.env`, then redirects to `KiteConnect.login_url()`. Zerodha redirects back to `GET /callback?request_token=...&status=success`, and `generate_session()` exchanges the token for an `access_token`. That token and the user details go into the Flask session. Then `/success` shows the dashboard (`success.html`), and `/logout` calls `invalidate_access_token()` and clears the session. Errors come back as `?error=` and are shown on the page (inline on sign-in, as a toast on the dashboard).
+- Login flow: `GET /` shows the sign-in page (`login.html`) for the API key and secret. `POST /login` saves them to `.env`, then redirects to `KiteConnect.login_url()`. Zerodha redirects back to `GET /callback?request_token=...&status=success`, and `generate_session()` exchanges the token for an `access_token`. That token and the user details go into the Flask session. Then `/success` shows the dashboard (`success.html`). `GET /logout` only shows a question page (`logout.html`) and changes nothing (HEAD too); `POST /logout` calls `invalidate_access_token()`, removes the saved token and clears the session. Errors come back as `?error=` and are shown on the page (inline on sign-in, as a toast on the dashboard).
 - The Redirect URL registered in the Kite developer console must be exactly `http://127.0.0.1:5000/callback`.
 - On the login form, a blank secret with an unchanged API key keeps the saved secret.
 
