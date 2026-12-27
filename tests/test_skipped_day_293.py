@@ -230,6 +230,16 @@ def test_range_of_only_the_skipped_day(monkeypatch, tmp_path, fake_kite):  # noq
     assert fno.day_folders(str(tmp_path / "NIFTY_FnO_1min")) == {}
 
 
+def test_range_does_not_name_a_day_that_is_saved_complete(monkeypatch, tmp_path, fake_kite):  # noqa: F811
+    set_repo(monkeypatch, tmp_path, [srow(RUN_DATE, start="", end="")])
+    make_saved(tmp_path, RUN_DATE, status="DONE")
+    set_now(monkeypatch, RUN_DATE, (20, 0))
+    assert job_begin(**fno.job_fields("NIFTY", None, str(tmp_path), 1000, label="range"))
+    assert fno.run_missing("key", ACCESS, str(tmp_path), 1000, log=lambda m: None, dates=[RUN_DATE]) == "finished"
+    assert JOB["message"] == "Nothing to download: every picked day is a holiday or not ready yet."
+    assert FakeKite.calls == []
+
+
 # (7) without skipped days all messages and return values as today ------------------------------------
 
 def test_run_missing_without_skipped_days_is_as_today(monkeypatch, tmp_path, fake_kite):  # noqa: F811

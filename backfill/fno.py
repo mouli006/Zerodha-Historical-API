@@ -1552,7 +1552,9 @@ def run_missing(api_key, access_token, data_root, speed, underlying="NIFTY", log
     today before ready_at(); saved days run again and skip their saved contracts.
     trim_to_bhav (None = the setting) is used for every day; derive_to (see run_daily) too; each day's
     download_day takes "wait for the bhavcopy" from the job (job_fields wait_bhav). Ends "no_bhav" (CLI exit 1)
-    when a day was not started because its bhavcopy was not published, unless a day had failed contracts."""
+    when a day was not started because its bhavcopy was not published, unless a day had failed contracts.
+    A day whose times are blank in the special-sessions list is skipped and named in the message; "too_early" (CLI
+    exit 1) when that happens in a --missing run without failed or waiting days, or when nothing else was picked."""
     if trim_to_bhav is None:
         trim_to_bhav = trim_default()
     msg = store_mismatch(data_root, keep_zero)
@@ -1579,6 +1581,8 @@ def run_missing(api_key, access_token, data_root, speed, underlying="NIFTY", log
         if bad:
             return stop_with(echo, "outside_window", window_error(bad[0], window))
         skipped = [d for d in refused_without_times(picked) if d not in skip]
+        saved_before = _complete_days(data_root, underlying, source, skipped)
+        skipped = [d for d in skipped if d not in saved_before]
         dates = [d for d in picked if d not in skip and not too_early(d)]
         kind = "Range"
     else:
