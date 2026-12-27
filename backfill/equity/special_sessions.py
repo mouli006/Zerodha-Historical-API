@@ -5,10 +5,13 @@ manual_special_sessions.csv (docs/dev/special_sessions.md). Read only; nothing h
     <repo>/reference/manual_special_sessions.csv                  the backup in the repo (used otherwise)
 
 Columns: date, weekday (Mon..Sun), kind (KINDS), start, end (HH:MM IST, blank until known), in_bhavcopy (yes / no),
-evidence, note. cm_bhav.py --special asks NSE for the weekend dates (weekend_dates)."""
+evidence, note. Two optional columns at the end, break_start and break_end (HH:MM, blank = no break): the first minute
+without trading and the first minute of trading again. cm_bhav.py --special asks NSE for the weekend dates
+(weekend_dates)."""
 import os
 import re
 from datetime import date
+from datetime import time as dtime
 
 import pandas as pd
 
@@ -16,6 +19,7 @@ import config
 
 FILE = "manual_special_sessions.csv"
 COLUMNS = ["date", "weekday", "kind", "start", "end", "in_bhavcopy", "evidence", "note"]
+BREAK_COLUMNS = ["break_start", "break_end"]
 KINDS = ("MUHURAT", "BUDGET_WEEKEND", "SPECIAL_SATURDAY", "OUTAGE")
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 STORE, REFERENCE = "NSE_CM_bhav", "reference"   # the data copy sits next to manual_mergers.csv
@@ -37,9 +41,12 @@ def path_of(folder=None):
     return path if os.path.isfile(path) else REPO_COPY
 
 
-def load_special_sessions(folder=None):
-    """Every row of the file, sorted by date (date as datetime.date, the rest as text). SpecialSessionsError on a
-    missing file or column, a bad date / weekday / kind / time / in_bhavcopy, or a date listed twice."""
+def _minutes(value):
+    return int(value[:2]) * 60 + int(value[3:5])
+
+
+def _read(folder=None):
+    """(the 8-column frame, {date: (break_start minute, break_end minute)}) reading the file once."""
     path = path_of(folder)
     if not os.path.isfile(path):
         raise SpecialSessionsError(f"No {path}.")
@@ -48,8 +55,16 @@ def load_special_sessions(folder=None):
     missing = [c for c in COLUMNS if c not in df.columns]
     if missing:
         raise SpecialSessionsError(f"{path}: missing column(s) {', '.join(missing)}")
-    df = df[COLUMNS].apply(lambda s: s.str.strip())
-    days = []
+    has_break = any(c in df.columns for c in BREAK_COLUMNS)
+    if has_break:
+        for c in BREAK_COLUMNS:
+            if c not in df.columns:
+                df[c] = ""
+        use = COLUMNS + BREAK_COLUMNS
+    else:
+        use = COLUMNS
+    df = df[use].apply(lambda s: s.str.strip())
+    days, breaks = [], {}
     for i, r in enumerate(df.itertuples(index=False), 2):   # line 1 is the header
         where = f"{path} line {i}"
         try:
@@ -66,12 +81,53 @@ def load_special_sessions(folder=None):
                 raise SpecialSessionsError(f"{where}: bad {name} {value!r} (use HH:MM or leave blank)")
         if r.in_bhavcopy not in ("yes", "no"):
             raise SpecialSessionsError(f"{where}: in_bhavcopy must be yes or no, not {r.in_bhavcopy!r}")
+        if has_break:
+            bs, be = getattr(r, "break_start"), getattr(r, "break_end")
+            for name, value in (("break_start", bs), ("break_end", be)):
+                if value and not TIME_RE.fullmatch(value):
+                    raise SpecialSessionsError(f"{where}: bad {name} {value!r} (use HH:MM or leave blank)")
+            if bool(bs) != bool(be):
+                raise SpecialSessionsError(f"{where}: only one of the two given (break_start / break_end)")
+            if bs and be:
+                if not r.start or not r.end:
+                    raise SpecialSessionsError(f"{where}: break {bs}-{be} given without start / end")
+                if not (_minutes(r.start) < _minutes(bs) < _minutes(be) < _minutes(r.end)):
+                    raise SpecialSessionsError(
+                        f"{where}: break {bs}-{be} must lie inside start {r.start} and end {r.end} "
+                        "(start < break_start < break_end < end)")
+                breaks[d] = (_minutes(bs), _minutes(be))
         days.append(d)
     df["date"] = days
     twice = sorted(df.loc[df["date"].duplicated(), "date"].unique())
     if twice:
         raise SpecialSessionsError(f"{path}: date(s) listed twice: {', '.join(map(str, twice))}")
-    return df.sort_values("date", kind="stable").reset_index(drop=True)
+    return df[COLUMNS].sort_values("date", kind="stable").reset_index(drop=True), breaks
+
+
+def load_special_sessions(folder=None):
+    """Every row of the file, sorted by date (date as datetime.date, the rest as text). SpecialSessionsError on a
+    missing file or column, a bad date / weekday / kind / time / in_bhavcopy, a bad optional break, or a date listed
+    twice."""
+    return _read(folder)[0]
+
+
+def load_breaks(folder=None):
+    """{date: (break_start minute, break_end minute)} of the rows with a break (break_end exclusive, minutes of the
+    day); {} when the file has no break columns."""
+    return _read(folder)[1]
+
+
+def session_times(day, folder=None):
+    """None for an ordinary day, else (kind, start, end) of a special session with datetime.time, or None for a
+    blank time."""
+    day = date.fromisoformat(day) if isinstance(day, str) else day
+    df = _read(folder)[0]
+    hit = df.loc[df["date"] == day]
+    if not len(hit):
+        return None
+    row = hit.iloc[0]
+    parse = lambda s: dtime(int(s[:2]), int(s[3:5])) if s else None
+    return str(row["kind"]), parse(row["start"]), parse(row["end"])
 
 
 def session_kind(day, folder=None):

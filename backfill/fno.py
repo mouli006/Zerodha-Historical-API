@@ -85,18 +85,77 @@ def today_ist(now=None):
     return (now or now_ist()).astimezone(IST).date()
 
 
+def _special_sessions():
+    """({date: (kind, start, end)} of manual_special_sessions.csv or None, error text or ""). The equity calendar is
+    imported inside this helper (F&O may read it; equity never imports F&O)."""
+    try:
+        from .equity import special_sessions as ss
+        df = ss.load_special_sessions()
+    except Exception as e:      # any broken file (a bad time, a wrong encoding): an ordinary day must still run
+        return None, f"{type(e).__name__}: {e}"
+    return ({d: (str(k), str(s).strip(), str(e2).strip())
+             for d, k, s, e2 in zip(df["date"], df["kind"], df["start"], df["end"])}, "")
+
+
+def _clock(text):
+    return dtime(int(text[:2]), int(text[3:5]))
+
+
+def _day_window_of(day, special):
+    row = (special or {}).get(day)
+    if row and row[1] and row[2]:
+        s, e = _clock(row[1]), _clock(row[2])
+        start = min(WINDOW[0], s)
+        end_min = min(23 * 60 + 59, max(WINDOW[1].hour * 60 + WINDOW[1].minute, e.hour * 60 + e.minute + 30))
+        return start, dtime(end_min // 60, end_min % 60)
+    return WINDOW
+
+
+def day_window(day):
+    """(start time, end time) of day's download window: WINDOW on an ordinary day; on a special-session day with
+    times, min(09:00, start) to max(16:00, end + 30 minutes), at most 23:59."""
+    special, _ = _special_sessions()
+    return _day_window_of(day, special)
+
+
+def _ready_at_of(day, special):
+    base = READY_AT_LATE if day >= LATE_CLOSE_FROM else READY_AT
+    row = (special or {}).get(day)
+    if row and row[1] and row[2]:
+        e = _clock(row[2])
+        mins = min(23 * 60 + 59, e.hour * 60 + e.minute + 15)
+        return max(base, dtime(mins // 60, mins % 60))
+    return base
+
+
 def ready_at(day):
-    """The time (IST) from which day itself can be downloaded: 15:40, from 2026-12-07 on 15:45 (P260)."""
-    return READY_AT_LATE if day >= LATE_CLOSE_FROM else READY_AT
+    """The time (IST) from which day itself can be downloaded: 15:40, from 2026-12-07 on 15:45 (P260); on a special
+    session with times, the later of that and end + 15 minutes."""
+    special, _ = _special_sessions()
+    return _ready_at_of(day, special)
 
 
-def too_early(run_date, now=None):
-    """Message if run_date is today and it is before ready_at() IST (the day isn't over yet), else ""."""
+def _no_times_text(run_date, row):
+    return (f"{run_date} is a special session ({row[0]}), but NSE's times are missing in manual_special_sessions.csv: "
+            "nothing is saved and no holiday is logged.")
+
+
+def _too_early_of(run_date, now, special):
     now = (now or now_ist()).astimezone(IST)
-    ready = ready_at(now.date())
+    row = (special or {}).get(run_date)
+    if row and (not row[1] or not row[2]) and run_date <= now.date():
+        return _no_times_text(run_date, row)
+    ready = _ready_at_of(now.date(), special)
     if run_date == now.date() and now.time() < ready:
         return f"Too early: today's candles can be downloaded after {ready:%H:%M} IST (it is {now:%H:%M} IST)."
     return ""
+
+
+def too_early(run_date, now=None):
+    """Message if run_date is today and it is before ready_at() IST (the day isn't over yet), or a special-session day
+    whose times are missing in manual_special_sessions.csv (on the day itself and later), else ""."""
+    special, _ = _special_sessions()
+    return _too_early_of(run_date, now, special)
 
 
 # --- which dates can still be downloaded completely -----------------------------------------
@@ -219,9 +278,10 @@ def missing_dates(data_root, underlying, window, now=None, source="kite"):
     """Dates in the window without a complete day (summary.csv written and every contract DONE),
     skipping logged holidays and today before ready_at(). Creates nothing on disk."""
     skip = holidays_logged(data_root, underlying, source)
+    special, _ = _special_sessions()
     out, d = [], window.min_date
     while d <= window.max_date:
-        if d not in skip and not too_early(d, now):
+        if d not in skip and not _too_early_of(d, now, special):
             out.append(d)
         d += timedelta(days=1)
     root = fno_root(data_root, underlying, source)
@@ -1011,9 +1071,11 @@ def download_day(api_key, access_token, run_date, data_root, speed, underlying="
     exchange = exchange_of(underlying, source)
     run = run_key(underlying, run_date, source)
     echo = lambda m: log(f"[{run}] {m}")
-    start = datetime.combine(run_date, WINDOW[0])
-    end = datetime.combine(run_date, WINDOW[1])
-    msg = too_early(run_date)
+    special, special_err = _special_sessions()
+    win = _day_window_of(run_date, special)
+    start = datetime.combine(run_date, win[0])
+    end = datetime.combine(run_date, win[1])
+    msg = _too_early_of(run_date, None, special)
     if msg:
         return stop_with(echo, "too_early", msg)
     msg = store_mismatch(data_root, keep_zero)
@@ -1080,6 +1142,8 @@ def download_day(api_key, access_token, run_date, data_root, speed, underlying="
              + (", re-checking contracts without a file" if refetch else ""))
         rlog(f"Keep zero-volume contracts: {on_off(keep_zero)}")
         rlog(f"Wait for the bhavcopy: {on_off(require_bhav)}")
+        if special_err:
+            rlog(f"Special sessions list not read ({special_err}): ordinary hours.")
         if wait_note:
             rlog(wait_note)
         rlog(f"Date window {window.min_date} to {window.max_date} (previous expiry {window.previous_expiry}, "
@@ -1141,7 +1205,7 @@ def download_day(api_key, access_token, run_date, data_root, speed, underlying="
             rlog(f"FAILED {sym}: {name_errors[sym]}")
         n_fut = len(futures)
         rlog(f"{len(contracts):,} live contracts: {n_fut} futures, {len(contracts) - n_fut:,} options "
-             f"(window {WINDOW[0]:%H:%M}-{WINDOW[1]:%H:%M} IST, OI on)")
+             f"(window {win[0]:%H:%M}-{win[1]:%H:%M} IST, OI on)")
 
         db.executemany("INSERT OR IGNORE INTO chunks (run, symbol, token, chunk_from, chunk_to, status) "
                        "VALUES (?, ?, ?, ?, ?, 'PENDING')",
@@ -1219,7 +1283,7 @@ def download_day(api_key, access_token, run_date, data_root, speed, underlying="
             except ChunkFailed as e:
                 raise RuntimeError(f"Holiday check failed for {near_sym} (token {near['instrument_token']}): {e}")
             if not candles and not spot_traded(kite, limiter, underlying, source, start, end):
-                return holiday(base, day, created, run, run_date, near, rlog, db, last)
+                return holiday(base, day, created, run, run_date, near, rlog, db, last, special)
             if not candles:
                 rlog(f"{files.get(near_sym, (near_sym,))[0]} has no candles but {underlying} spot traded: not a holiday")
             if near_sym in files:
@@ -1411,14 +1475,23 @@ def spot_traded(kite, limiter, underlying, source, start, end):
         raise RuntimeError(f"Holiday check failed for {underlying} spot (token {token}): {e}")
 
 
-def holiday(base, day, created, run, run_date, near, rlog, db, last=True):
-    """No candles for the nearest future: log the holiday and remove the day folder made by this run."""
+def holiday(base, day, created, run, run_date, near, rlog, db, last, special):
+    """No candles for the nearest future: log the holiday and remove the day folder made by this run. A special
+    session is not logged as a holiday, and nothing is logged while the special-sessions list cannot be read (special
+    None: the day could be an evening session): such a day is asked again at the next run."""
+    row = (special or {}).get(run_date)
+    kept_open = ("special session, but no candles, not logged as a holiday" if row else
+                 "no candles, not logged as a holiday, because the special-sessions list cannot be read"
+                 if special is None else "")
+    win = _day_window_of(run_date, special)
     msg = (f"{run_date}: no candles for {near['tradingsymbol']} (token {near['instrument_token']}) "
-           f"between {WINDOW[0]:%H:%M} and {WINDOW[1]:%H:%M} IST, so the market was closed.")
+           f"between {win[0]:%H:%M} and {win[1]:%H:%M} IST"
+           + (f": {kept_open}." if kept_open else ", so the market was closed."))
     rlog(msg)
     rlog.close()
-    with open(os.path.join(base, "holidays.log"), "a", encoding="utf-8") as f:
-        f.write(f"{now_ist():%Y-%m-%d %H:%M:%S} {msg}\n")
+    if not kept_open:
+        with open(os.path.join(base, "holidays.log"), "a", encoding="utf-8") as f:
+            f.write(f"{now_ist():%Y-%m-%d %H:%M:%S} {msg}\n")
     db.execute("DELETE FROM chunks WHERE run = ?", (run,))
     db.commit()
     has_files = any(n.endswith(".csv") for sub in ("futures", "options")
@@ -1429,7 +1502,7 @@ def holiday(base, day, created, run, run_date, near, rlog, db, last=True):
     else:
         rlog.echo(f"Day folder kept ({'it holds contract files' if has_files else 'it existed before this run'}).")
     job_update(state="finished" if last else "running", symbol="", part="", eta="",
-               message=f"No trading on {run_date} (market holiday). Nothing was saved.")
+               message=(f"{run_date}: {kept_open}. Nothing was saved." if kept_open else f"No trading on {run_date} (market holiday). Nothing was saved."))
     return "holiday"
 
 
@@ -1557,7 +1630,8 @@ def inspect_contracts(api_key, access_token, run_date, data_root, names, underly
     folder = day_dir(data_root, underlying, run_date, source)
     items = bhav.saved_items(folder, underlying) if folder else None
     bhav_of = {i["name"]: i for i in items or []}
-    start, end = datetime.combine(run_date, WINDOW[0]), datetime.combine(run_date, WINDOW[1])
+    win = day_window(run_date)
+    start, end = datetime.combine(run_date, win[0]), datetime.combine(run_date, win[1])
     limiter, out = RateLimiter(speed), []
     for name in names:
         b = bhav_of.get(name)
@@ -1580,7 +1654,7 @@ def inspect_contracts(api_key, access_token, run_date, data_root, names, underly
                     "Result": inspect_result(candles)})
         if verbose:
             log(f"{name} ({inst['tradingsymbol']}, {BROKER[source]} token {inst['instrument_token']}) on {run_date}, "
-                f"{WINDOW[0]:%H:%M}-{WINDOW[1]:%H:%M} IST:")
+                f"{win[0]:%H:%M}-{win[1]:%H:%M} IST:")
             log(table(["Time", "Open", "High", "Low", "Close", "Volume", "OI"],
                       [{"Time": f"{to_ist(c['date']):%H:%M:%S}", "Open": fmt_num(c["open"]), "High": fmt_num(c["high"]),
                         "Low": fmt_num(c["low"]), "Close": fmt_num(c["close"]), "Volume": fmt_num(c["volume"]),
@@ -1681,7 +1755,8 @@ def redownload_contract(api_key, access_token, run_date, data_root, contract, un
     bhav.log_line(os.path.join(folder, "run.log"),
                   f"=== Re-download of {contract} for {run_date} ({broker}), started {now_ist():%Y-%m-%d %H:%M:%S} IST, "
                   f"keep zero-volume contracts {on_off(keep_zero)}")
-    start, end = datetime.combine(run_date, WINDOW[0]), datetime.combine(run_date, WINDOW[1])
+    win = day_window(run_date)
+    start, end = datetime.combine(run_date, win[0]), datetime.combine(run_date, win[1])
     token = c["instrument_token"] if source == "dhan" else int(c["instrument_token"])
     try:
         candles = fetch_chunk(kite, RateLimiter(speed), token, start, end, "minute",

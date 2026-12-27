@@ -6,7 +6,7 @@ only on the expiry day, only for the index picked on the card, and only after th
 or Mon 9 Nov, and NIFTY 8 + 9 Nov were lost on Kite.
 
 ## Module `backfill/fno_expiry.py`
-F&O side only: no equity import, no network, writes nothing.
+F&O side: reads the special-sessions calendar through `fno` (`backfill.equity.special_sessions`), no network, writes nothing.
 - Source: the **live** stores (`live_store(source)` = `config.default_fno_folder(source, True)`: the with_zero_volume
   store under `FNO_RAW_KITE` / `FNO_RAW_DHAN`, else the base folder), their `expiries_seen.csv` via `fno.read_expiries`
   (every run updates it through `load_window` -> `record_expiries`). The base and without_zero_volume stores' copies stop
@@ -28,6 +28,10 @@ F&O side only: no equity import, no network, writes nothing.
   - both the same day: `⚠ NIFTY and SENSEX expire TODAY ... download NIFTY first (Kite, then Dhan), then SENSEX (Kite, then Dhan) (rule 33).`
   - red ends when the expiring index's expiry-day folder **with summary.csv** exists in both the Kite and the Dhan live
     store (`day_saved`), else at midnight (the date changes).
+  - a special-session day of `manual_special_sessions.csv` without `start` / `end` from 10 days before to 10 days after
+    today adds one yellow line (`level` at least `yellow`; red stays red), naming the day, its kind and the missing
+    times; without such a day the banner is exactly as before. `ready_at(day)` in the lines includes a special day's
+    `end + 15 minutes`.
 - `page_info(now, env, live, weekday)` -> `{"today", "indexes": [{underlying, next, next_text, kite, dhan, origin, agree,
   mismatch, reason}], "line", "banner"}`; `line` e.g.
   `NIFTY next expiry Tue 08 Dec · SENSEX next expiry Thu 03 Dec (Kite = Dhan)` (or `Kite ≠ Dhan`, `one broker's list

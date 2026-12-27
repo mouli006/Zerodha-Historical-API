@@ -63,7 +63,10 @@ python dhan_equity.py compare --date YYYY-MM-DD [--out ABS] [--folder ABS] [--ro
 - The result is written to `reference\dhan_ids_<target>.csv` (`_b` on a second run of the same target).
 
 **The calls**
-- One call per matched stock, 09:00-16:00.
+- One call per matched stock, 09:00-16:00 (`day_window(day)`). On a special-session day of
+  `manual_special_sessions.csv` with times it is `min(09:00, start)` to `max(16:00, end + 30 minutes)` at most 23:59;
+  a special target day without times raises `DhanUpdateError` before any Dhan call and writes nothing. An unreadable
+  list means ordinary hours and one log line.
 - The calls are paced by `backfill.fetch.RateLimiter` (default 4 requests a second, at most 5; Dhan allows 5) and
   retried by `fetch_chunk` (10 tries, waits of 2 to 60 s).
 - Each stock-day is written as it comes.
@@ -100,7 +103,8 @@ python dhan_equity.py compare --date YYYY-MM-DD [--out ABS] [--folder ABS] [--ro
 
 **What it compares**
 - For every stock with a days row on the date in the Dhan store or the Kite store, it compares the session bars
-  (09:15-15:29):
+  (09:15-15:29; on a special-session day with times, `start` to `end` exclusive without the break; a special day
+  without times is refused with `DhanUpdateError`):
   - all bars: in both, only Dhan, only Kite (`dhan_bars`, `kite_bars`, `both_bars`, `only_dhan`, `only_kite`);
   - traded bars (volume > 0 in that source): `dhan_traded`, `kite_traded`, `both_traded`, `only_dhan_traded`,
     `only_kite_traded`, and `fill_bars` (Dhan's zero-volume fill bars, a count, no flag); see "Zero-volume fill bars";
@@ -148,7 +152,9 @@ python dhan_equity.py compare --date YYYY-MM-DD [--out ABS] [--folder ABS] [--ro
 **The days row** holds:
 - `dhan_id`, `minute_rows`, `session_rows`, `traded_rows` (session bars with volume > 0), `fill_rows` (session
   zero-volume fill bars), `bars_outside`, `first_bar`, `last_bar` (rows stored before fix round 1 have no
-  `traded_rows` / `fill_rows`);
+  `traded_rows` / `fill_rows`); `dhan_store.day_row(..., hours=None)` uses 09:15-15:29 by default and on a special day
+  with times the session `start` to `end` (end exclusive) without the break for `session_*`, `bars_outside` and the
+  labels (`compare` uses the same hours); the columns do not change;
 - the session open / high / low / close / volume (after `minute_store.clean_bars`);
 - the bhavcopy open / high / low / close / last / volume;
 - `high_off_pct`, `low_off_pct`, `last_off_pct` (against LAST), `volume_off_pct`;
@@ -166,7 +172,7 @@ source `DHAN`. `prices="raw"` is as stored; `"ours"` divides prices by our facto
 | Label | When |
 |---|---|
 | `NOT_IN_DHAN` | no Dhan id for the stock's ISIN |
-| `EXTRA_SESSION` | bars outside 09:15-15:29 (2021 days hold 09:07-09:14 and 15:30-15:59 bars) |
+| `EXTRA_SESSION` | bars outside the session (09:15-15:29; a special day's `hours`) (2021 days hold 09:07-09:14 and 15:30-15:59 bars) |
 | `MINUTE_EMPTY` | bhavcopy volume > 0 and no session bar |
 | `HIGHLOW_DIFF` | session high or low off the bhavcopy HIGH / LOW by more than 0.05 % + ₹0.025 (Kite's `PRICE_REL` / `HALF_TICK`) |
 | `CLOSE_DIFF` | last session close off the bhavcopy LAST by more than the same tolerance |

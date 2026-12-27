@@ -11,7 +11,7 @@ import glob
 import os
 import statistics
 import time
-from datetime import datetime
+from datetime import datetime, time as dtime
 
 import numpy as np
 import pandas as pd
@@ -26,6 +26,7 @@ from backfill.equity import fo_list as fl
 from backfill.equity import minute_plan as mp
 from backfill.equity import minute_store as ms
 from backfill.equity import security_master as sm
+from backfill.equity import special_sessions as ss
 from backfill.fetch import AuthStop, ChunkFailed, RateLimiter, StopJob, fetch_chunk
 from backfill.locks import LockBusy, RunLock, held
 
@@ -184,6 +185,60 @@ def free_name(path):
     raise DhanUpdateError(f"No free name next to {path}")
 
 
+def _special_info(folder=None):
+    """({date: (kind, start, end)}, {date: (break_start, break_end)}, error text) of the special-sessions calendar in
+    folder; (None, None, error) when it cannot be read. Never raises."""
+    try:
+        df = ss.load_special_sessions(folder)
+        breaks = ss.load_breaks(folder)
+    except Exception as e:      # any broken file (a bad time, a wrong encoding): an ordinary day must still run
+        return None, None, f"{type(e).__name__}: {e}"
+    rows = {d: (str(k), str(s).strip(), str(e2).strip())
+            for d, k, s, e2 in zip(df["date"], df["kind"], df["start"], df["end"])}
+    return rows, breaks, ""
+
+
+def _clock(text):
+    return int(text[:2]) * 60 + int(text[3:5])
+
+
+def _day_window_of(day, special):
+    row = (special or {}).get(day)
+    base_from = dc.DAY_FROM.hour * 60 + dc.DAY_FROM.minute
+    base_to = dc.DAY_TO.hour * 60 + dc.DAY_TO.minute
+    if row and row[1] and row[2]:
+        start = min(base_from, _clock(row[1]))
+        end = min(23 * 60 + 59, max(base_to, _clock(row[2]) + 30))
+    else:
+        start, end = base_from, base_to
+    return (datetime.combine(day, dtime(start // 60, start % 60)),
+            datetime.combine(day, dtime(end // 60, end % 60)))
+
+
+def _session_hours_of(day, special, breaks):
+    row = (special or {}).get(day)
+    if row and row[1] and row[2]:
+        brk = (breaks or {}).get(day)
+        return (_clock(row[1]), _clock(row[2]), brk[0] if brk else None, brk[1] if brk else None)
+    return None
+
+
+def session_hours(day, folder=None, special=None, breaks=None):
+    """None on an ordinary day; on a special day with times (start minute, end minute exclusive, break_start,
+    break_end) — the values dhan_store.day_row takes as hours."""
+    if special is None and breaks is None:
+        special, breaks, _ = _special_info(folder)
+    return _session_hours_of(day, special, breaks)
+
+
+def _special_target(day, special):
+    row = (special or {}).get(day)
+    if row and (not row[1] or not row[2]):
+        raise DhanUpdateError(
+            f"{day} is a special session ({row[0]}), but NSE's times are missing in manual_special_sessions.csv: "
+            "nothing is written.")
+
+
 def update(folder=None, root=None, target=None, dry_run=False, speed=dc.SPEED, refetch=False, env_dir=None,
            client=None, now=None, get=None, log=print):
     """The daily Dhan update (see the module doc). Returns {"stats", "exit"}: exit 0 done, 1 some stock-days failed,
@@ -197,11 +252,17 @@ def update(folder=None, root=None, target=None, dry_run=False, speed=dc.SPEED, r
     root = root or ds.out_dir(folder)
     check_folder("--root", root)
     now = now_ist(now)
+    special, breaks, special_err = _special_info(folder)
     log(f"Dhan equity update {'DRY RUN (no Dhan call, nothing written)' if dry_run else ''} started "
         f"{now:%Y-%m-%d %H:%M:%S} IST; folder {folder}; root {root}; settings from "
         f"{'the repo' if env_dir is None else env_dir} (values never shown)")
+    if special_err:
+        log(f"Special sessions list not read ({special_err}): ordinary hours.")
     check_locks(folder, root, env, log)
     target = sm.as_date(target) if target else bhav_days(folder)
+    _special_target(target, special)
+    win = _day_window_of(target, special)
+    hours = _session_hours_of(target, special, breaks)
     universe, ucounts = universe_of(folder, target, log)
     try:
         frame, scrip_path, how = dsc.get_master(ds.reference_dir(root), now.date(), write=not dry_run, get=get,
@@ -251,7 +312,8 @@ def update(folder=None, root=None, target=None, dry_run=False, speed=dc.SPEED, r
             log(f"Marked ABORTED (left 'running' by a stopped process): {', '.join(aborted)}")
         run_id = f"{now:%Y%m%d-%H%M%S}"
         run_id = db.start(run_id, "update", target.isoformat(), f"{now:%Y-%m-%d %H:%M:%S}")
-        stats = run_days(root, target, matches, by_sid, stored, refetch, client, speed, db, run_id, log)
+        stats = run_days(root, target, matches, by_sid, stored, refetch, client, speed, db, run_id, log,
+                         window=win, hours=hours)
         status = "STOPPED" if stats["stop"] else "DONE"
         db.end(run_id, status, f"{datetime.now(mp.IST):%Y-%m-%d %H:%M:%S}",
                ";".join(f"{k}={v}" for k, v in stats.items() if not isinstance(v, (dict, list))))
@@ -269,7 +331,9 @@ def update(folder=None, root=None, target=None, dry_run=False, speed=dc.SPEED, r
     return {"dry_run": False, "exit": code, "stats": stats}
 
 
-def run_days(root, target, matches, by_sid, stored, refetch, client, speed, db, run_id, log):
+def run_days(root, target, matches, by_sid, stored, refetch, client, speed, db, run_id, log, window=None, hours=None):
+    if window is None:
+        window = day_window(target)
     limiter = CountingLimiter(speed)
     st = {"fetched": 0, "empty": 0, "failed": 0, "not_in_dhan_rows": 0, "skipped": 0, "calls": 0, "n429": 0,
           "replaced_bars": 0, "labels": {}, "failed_list": [], "stop": "", "seconds": 0.0}
@@ -292,14 +356,14 @@ def run_days(root, target, matches, by_sid, stored, refetch, client, speed, db, 
             db.day({**base, "status": "SKIPPED"})
             continue
         if x["match"] == dsc.NOT_IN_DHAN:
-            row = ds.day_row(ds.empty_minutes(), info, u["bhav"], when, run_id)
+            row = ds.day_row(ds.empty_minutes(), info, u["bhav"], when, run_id, hours=hours)
             st["replaced_bars"] += ds.write_day(root, sid, target, ds.empty_minutes(), row, refetch, stamp)
             st["not_in_dhan_rows"] += 1
             db.day({**base, "status": "NOT_IN_DHAN"})
             continue
         c0 = time.monotonic()
         try:
-            candles = fetch_chunk(client, limiter, x["dhan_id"], *day_window(target), "minute")
+            candles = fetch_chunk(client, limiter, x["dhan_id"], *window, "minute")
         except AuthStop as e:
             st["stop"] = str(e)
             db.day({**base, "status": "FAILED", "error": f"STOP: {e}"[:300]})
@@ -317,7 +381,7 @@ def run_days(root, target, matches, by_sid, stored, refetch, client, speed, db, 
             continue
         frame = ds.minute_frame(candles) if candles else ds.empty_minutes()
         frame = frame[frame["ts"].dt.date == target] if len(frame) else frame
-        row = ds.day_row(frame, info, u["bhav"], when, run_id)
+        row = ds.day_row(frame, info, u["bhav"], when, run_id, hours=hours)
         st["replaced_bars"] += ds.write_day(root, sid, target, frame, row, refetch, stamp)
         for lab in row["check"].split("|"):
             st["labels"][lab] = st["labels"].get(lab, 0) + 1
@@ -337,8 +401,11 @@ def run_days(root, target, matches, by_sid, stored, refetch, client, speed, db, 
     return st
 
 
-def day_window(day):
-    return datetime.combine(day, dc.DAY_FROM), datetime.combine(day, dc.DAY_TO)
+def day_window(day, folder=None):
+    """(start datetime, end datetime) of day's Dhan request window: 09:00-16:00 as today on an ordinary day; on a
+    special-session day with times, min(09:00, start) to max(16:00, end + 30 minutes), at most 23:59."""
+    special, _, _ = _special_info(folder)
+    return _day_window_of(day, special)
 
 
 def end_lines(s):
@@ -364,11 +431,15 @@ def end_lines(s):
 
 # ---- compare (read only) ----
 
-def session(df):
+def session(df, hours=None):
     if not len(df):
         return df
-    hm = df["ts"].dt.strftime("%H:%M")
-    return df[(hm >= ds.SESSION_FROM) & (hm <= ds.SESSION_TO)].sort_values("ts", kind="stable")
+    a, b, bs, be = ds.hours_bounds(hours)
+    mins = df["ts"].dt.hour * 60 + df["ts"].dt.minute
+    keep = (mins >= a) & (mins < b)
+    if bs is not None:
+        keep &= ~((mins >= bs) & (mins < be))
+    return df[keep].sort_values("ts", kind="stable")
 
 
 def pct(a, b):
@@ -399,10 +470,10 @@ def rows_on(base, day, sids=None):
     return out
 
 
-def compare_one(sid, day, root, folder, drow, krow, bhav):
-    dm = session(ds.load_minute_dhan(sid, day, day, root)) if drow is not None else ds.empty_minutes()
+def compare_one(sid, day, root, folder, drow, krow, bhav, hours=None):
+    dm = session(ds.load_minute_dhan(sid, day, day, root), hours) if drow is not None else ds.empty_minutes()
     try:
-        km = session(ms.load_minute(sid, day, day, prices="raw", folder=folder)) if krow is not None \
+        km = session(ms.load_minute(sid, day, day, prices="raw", folder=folder), hours) if krow is not None \
             else ds.empty_minutes()
     except ms.NoMinuteData:
         km = ds.empty_minutes()
@@ -466,10 +537,15 @@ def compare(folder=None, day=None, root=None, out=None, env_dir=None, now=None, 
     root = root or ds.out_dir(folder)
     check_folder("--root", root)
     day = sm.as_date(day)
+    special, breaks, special_err = _special_info(folder)
     busy = [p for p in (ds.lock_path(root), mp.lock_path(folder)) if held(p)]
     log(f"Dhan vs Kite compare for {day} {day:%a}: folder {folder}; root {root}; locks held {len(busy)}")
+    if special_err:
+        log(f"Special sessions list not read ({special_err}): ordinary hours.")
     if busy:
         raise Busy(f"a writer holds {'; '.join(busy)}: compare after it ends (it reads those stores)")
+    _special_target(day, special)
+    hours = _session_hours_of(day, special, breaks)
     out = out or os.path.join(folder, "analysis", f"dhan_vs_kite_{day.isoformat()}")
     check_folder("--out", out)
     if os.path.exists(out) and (not os.path.isdir(out) or os.listdir(out)):
@@ -485,7 +561,7 @@ def compare(folder=None, day=None, root=None, out=None, env_dir=None, now=None, 
                 bhav[sid] = {f: getattr(r, f) for f in ("high", "low", "last", "volume")}
     except sm.SecurityMasterError as e:
         log(f"note: no bhavcopy comparison ({e})")
-    rows = [compare_one(sid, day, root, folder, d_rows.get(sid), k_rows.get(sid), bhav.get(sid))
+    rows = [compare_one(sid, day, root, folder, d_rows.get(sid), k_rows.get(sid), bhav.get(sid), hours)
             for sid in sorted(set(d_rows) | set(k_rows))]
     df = pd.DataFrame(rows, columns=COMPARE_COLUMNS)
     os.makedirs(out, exist_ok=True)

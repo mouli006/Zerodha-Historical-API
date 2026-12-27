@@ -645,10 +645,10 @@ def write_prices(prices, out):
         return {"ran": False, "error": f"{type(e).__name__}: {e}"}
 
 
-def hole_check(folder, calendar, symbols, log):
+def hole_check(folder, calendar, symbols, log, breaks=None):
     """The #252 HoleCheck, or None when it cannot even be built (a flag only: never stops the audit)."""
     try:
-        return am.HoleCheck(folder, calendar, symbols, log)
+        return am.HoleCheck(folder, calendar, symbols, log, breaks=breaks)
     except Exception as e:
         log(f"  minute holes (#252): not run ({type(e).__name__}: {e})")
         return None
@@ -779,7 +779,7 @@ def run(folder, stores=STORES, fno_folder=None, raw_kite=None, raw_dhan=None, ou
         ids = sorted({ms.resolve(k, folder) for k in stocks}) if stocks else \
             sorted(secs.loc[secs["instrument_kind"] == "STOCK", "security_id"])
         prices = price_check(folder, manual, now, symbols, log)
-        holes = hole_check(folder, calendar, symbols, log)
+        holes = hole_check(folder, calendar, symbols, log, ss.load_breaks(folder))
         g, notes["equity"] = audit_equity(folder, ids, symbols, manual, now, log, plan[0], prices, holes)
         finish_holes(holes, log)
         gaps += g

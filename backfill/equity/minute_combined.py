@@ -290,6 +290,7 @@ class Context:
         cal = ss.load_special_sessions(folder)
         self.special = dict(zip(cal["date"], cal["kind"]))
         self.special_end = {d: int(e[:2]) * 60 + int(e[3:]) for d, e in zip(cal["date"], cal["end"]) if e}
+        self.special_break = ss.load_breaks(folder)
         try:
             plan, days = ip.read_plan(folder)
             self.match = dict(zip(plan["security_id"], plan["match_kind"]))
@@ -303,6 +304,7 @@ class Context:
     def of(self, sid):
         return {"match_kind": self.match.get(sid, ""), "plan_days": self.plan_days.get(sid, set()),
                 "special": self.special, "special_end": getattr(self, "special_end", {}),
+                "special_break": getattr(self, "special_break", {}),
                 "frozen": sid in self.frozen}
 
 
@@ -352,14 +354,19 @@ def stock_sources(folder, sid, traded, ctx, a=None, b=None):
     return decide(traded, kite, icici, c, dhan)
 
 
-def _in_session(ts, special, ends):
+def _in_session(ts, special, ends, breaks=None):
     """Boolean array: the bars (datetime Series) inside regular hours 09:15-15:29, or on a special-session day (dates
-    special) before its end minute (ends {date: minutes}, exclusive; a day without an end keeps every bar)."""
+    special) before its end minute (ends {date: minutes}, exclusive; a day without an end keeps every bar), and
+    outside a break (breaks {date: (break_start, break_end)} minutes, break_end exclusive; no break: every bar)."""
     d = ts.dt.date
     mins = (ts.dt.hour * 60 + ts.dt.minute).to_numpy()
     keep = ((mins >= REGULAR_FROM) & (mins <= REGULAR_TO)) | d.isin(special).to_numpy()
     if special and ends:
         keep &= ~(mins >= pd.to_numeric(d.map(ends), errors="coerce").to_numpy(float))
+    if special and breaks:
+        bs = pd.to_numeric(d.map({k: v[0] for k, v in breaks.items()}), errors="coerce").to_numpy(float)
+        be = pd.to_numeric(d.map({k: v[1] for k, v in breaks.items()}), errors="coerce").to_numpy(float)
+        keep &= ~((mins >= bs) & (mins < be))
     return keep
 
 
@@ -380,7 +387,7 @@ def _bhav_prices(rows):
 def _day_prices(folder, sid, src, dates, ctx):
     """Frame close / high / low by date: the prices of the given days (all of source src) on the bars load_minute_best
     gives (prices="raw", clean, regular hours, no ICICI bar with a negative volume). A day without a bar has no row."""
-    special, ends = ctx.get("special") or {}, ctx.get("special_end") or {}
+    special, ends, breaks = ctx.get("special") or {}, ctx.get("special_end") or {}, ctx.get("special_break") or {}
     loader, extra = (ms.load_minute, {}) if src == KITE else (st.load_minute_icici, {"drop_negative_volume": True})
     parts = []
     for year in sorted({d.year for d in dates}):
@@ -392,7 +399,7 @@ def _day_prices(folder, sid, src, dates, ctx):
         if not len(m):
             continue
         m = m[m["ts"].dt.date.isin(days).to_numpy()]
-        m = m[_in_session(m["ts"], {d for d in days if d in special}, ends)] if len(m) else m
+        m = m[_in_session(m["ts"], {d for d in days if d in special}, ends, breaks)] if len(m) else m
         if len(m):
             m = m.sort_values("ts", kind="stable")
             parts.append(m.groupby(m["ts"].dt.date).agg({"close": "last", "high": "max", "low": "min"}))
@@ -548,7 +555,10 @@ def load_minute_best(key, start=None, end=None, prices="raw", clean=True, regula
     d = out["ts"].dt.date
     if regular_hours:
         special = set(days.loc[days["session_kind"] != "", "date"])
-        keep = _in_session(out["ts"], special, ((context.of(sid) or {}).get("special_end") or {}) if guard else {})
+        c = context.of(sid) or {}
+        keep = _in_session(out["ts"], special,
+                           (c.get("special_end") or {}) if guard else {},
+                           (c.get("special_break") or {}) if guard else None)
         out, d = out[keep], d[keep]
     out = out.assign(day_flags=d.map(dict(zip(days["date"], days["day_flags"]))).to_numpy())
     out = out.sort_values("ts", kind="stable").reset_index(drop=True)[BAR_COLUMNS]

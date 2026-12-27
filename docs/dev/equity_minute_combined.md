@@ -22,7 +22,7 @@ labels: no MINUTE_EMPTY, ICICI_EMPTY or ICICI_BEFORE_START row has bars.
 | D-c | Kite has a short day and ICICI a full day | KITE | `SHORT_DAY` flag; ICICI for short days is #32 |
 | E6 | both sources have minutes (0 days on 2 Nov: ICICI's plan skips every Kite day) | KITE | |
 | D-d | minutes but no bhavcopy trade that day | the source that would be used | `traded=False`, reason `NO_BHAV_ROW`; not loaded unless `include_no_trade=True` |
-| D-e | bars outside 09:15-15:29 | | dropped on normal days; on a day of `manual_special_sessions.csv` (any kind) kept, also before `start`, except bars at or after the calendar row's `end` when it has one (17:00 keeps 16:59, drops 17:00 and after); `regular_hours=False` keeps every bar |
+| D-e | bars outside 09:15-15:29 | | dropped on normal days; on a day of `manual_special_sessions.csv` (any kind) kept, also before `start`, except bars at or after the calendar row's `end` when it has one (17:00 keeps 16:59, drops 17:00 and after), and with `guard=True` and `regular_hours=True` bars inside the row's optional break (`break_start <= minute < break_end`) are dropped too; `regular_hours=False` keeps every bar |
 | D-f | neither source has minutes | NONE | `<kite part>+<icici part>`, plus `+<dhan part>` when Dhan has a row that day (a NONE day without a Dhan row keeps the two parts) |
 | D-g | frozen stock: the active Kite token review row (`equity_1min/tokencheck/token_review.csv`) is PENDING or REJECTED | as stored | `frozen=True` on every day (ACCEPTED is not frozen; a missing file means no frozen stock) |
 
@@ -80,7 +80,7 @@ not change. The guard uses the same rule, numbers and formulas for a **traded** 
 - **Two passes.** The rule above on the stored day values (= the audit's list; a missing stored `bhav_high` / `bhav_low`
   is taken from the bhavcopy row, P323) only gives the **suspect** days. Each of
   them is judged again on the bars `load_minute_best` really gives (zero-price and minus-volume bars dropped, regular
-  hours, a special session's `end`), with a missing stored bhavcopy price taken from the bhavcopy row. Only a day that is
+  hours, a special session's `end` and its break), with a missing stored bhavcopy price taken from the bhavcopy row. Only a day that is
   off there too is skipped. The stored values also count bars the loader drops: GILLANDERS 2018-12-14 (1 zero-price bar
   in 109, stored low 0) and DHANI 2023-08-16 (a 420.0 bar outside the session) are good days. On 27 Dec 2026 the audit
   listed 2,009 days: 93 of them have a zero-price bar and 23 more are good on their loaded bars. The `loaded_*` values in
@@ -106,11 +106,14 @@ not change. The guard uses the same rule, numbers and formulas for a **traded** 
    (0 when none); `load_minute_best` passes True with the guard and sums the count into its own
    `attrs["negative_volume_dropped"]` (0 when none). The default keeps today's behaviour (`clean_bars` sets the volume
    to 0 and keeps the bar). Kite and Dhan bars are unchanged.
-2. **Special-session end:** on a day of `manual_special_sessions.csv` whose row has an `end` time, bars at or after
-   `end` are dropped (exclusive: 17:00 keeps 16:59 and drops 17:00); only the end — bars before `start` stay as today.
-   A calendar day without `end` is as today. Only with `regular_hours=True` (`regular_hours=False` keeps every bar).
-   `minute_combined.Context` keeps `special` ({date: kind}) and adds `special_end` ({date: minutes}); a hand-made
-   context without the field still works (no end cut).
+2. **Special-session end and break:** on a day of `manual_special_sessions.csv` whose row has an `end` time, bars at or after
+   `end` are dropped (exclusive: 17:00 keeps 16:59 and drops 17:00); bars inside a break (`break_start <= minute <
+   break_end`) are dropped too, also in `_day_prices`. Bars before `start` stay.
+   A calendar day without `end` / break is as today. Only with `regular_hours=True` (`regular_hours=False` keeps every bar),
+   and the break only with `guard=True`.
+   `minute_combined.Context` keeps `special` ({date: kind}) and adds `special_end` ({date: minutes}) and
+   `special_break` ({date: (break_start minute, break_end minute)}); a hand-made context without the new field still
+   works (no break cut).
 
 ## Joining several stocks (P320)
 `pd.concat([load_minute_best(a), load_minute_best(b)])` works; the joined table has no `attrs`, so read each stock's
@@ -136,7 +139,7 @@ table, with anything, is one True / False (use `.eq()`, `.ne()` or `.equals()` t
     `drop_negative_volume=True` when `guard=True`) and `dhan_store.load_minute_dhan` for the DHAN days (one call each
     over the range, `prices`, `clean` and `folder` passed on), then keeps each source's own days. With `guard=True`
     the price guard's skipped days (source NONE in the day table) are left out and the ICICI bars with a negative
-    volume are dropped; the special-session `end` cuts later bars when `regular_hours=True`.
+    volume are dropped; the special-session `end` cuts later bars and its break is dropped when `regular_hours=True`.
   - The conversion, `prices` and `clean` are the existing loaders'; nothing is re-implemented. A Dhan zero-volume bar
     (a fill bar, a minute without a trade) stays with volume 0, as Kite's zero-volume bars do today.
   - `attrs["days"]` holds the day table, `attrs["clean"]` the clean counts per source (`DHAN` only when DHAN days
@@ -203,7 +206,7 @@ The loaders take no lock and check none, the same as the existing loaders.
 - **DHAN days are not covered by the audit's price (#251) and hole (#252) checks**; a DHAN day newer than the newest
   Kite day can change to KITE after the next `equity_minute.py update` (the audit shows it as UPDATE_PENDING).
 - **2021-02-24 (NSE outage, trading extended to 17:00)** is an OUTAGE row in `manual_special_sessions.csv`, so its
-  15:45-16:59 bars are kept with `regular_hours=True`.
+  15:45-16:59 bars are kept with `regular_hours=True`; its break 11:44-15:45 drops bars inside it (none are stored).
 - Calendar days: the `end` time of a special-session row cuts later bars (#282); there is no `start` trim yet
   (P256).
 - **KOVAI (S000322):** 434 days with Kite minutes and real volume (for example 3.44 M on 2017-11-03), but no NSE

@@ -109,6 +109,29 @@ def fmt(m):
     return "" if m is None else f"{int(m) // 60:02d}:{int(m) % 60:02d}"
 
 
+def norm_breaks(breaks):
+    """{date: (break_start minute, break_end minute)} with date keys (a str / Timestamp key is converted)."""
+    out = {}
+    for k, v in (breaks or {}).items():
+        if isinstance(k, str):
+            k = date.fromisoformat(k)
+        elif not isinstance(k, date):
+            k = pd.Timestamp(k).date()
+        elif type(k) is not date:
+            k = k.date()
+        out[k] = (int(v[0]), int(v[1]))
+    return out
+
+
+def break_in(day, breaks, start, end):
+    """The break (start, end) of day clipped to the window start..end inclusive, or None."""
+    brk = (breaks or {}).get(day)
+    if not brk:
+        return None
+    lo, hi = max(int(brk[0]), int(start)), min(int(brk[1]), int(end) + 1)
+    return (lo, hi) if hi > lo else None
+
+
 def calendar_windows(cal):
     """{date: (kind, start minute or None, end minute (exclusive) or None)} of the special-sessions frame; a frame
     without start / end columns gives None times (those days are not checked)."""
@@ -158,29 +181,59 @@ def is_old_era_fo(dates, last_bars, calendar=()):
     return bool(len(lb)) and float(np.median(lb)) <= FO_END
 
 
-def runs(minutes, start, end):
+def runs(minutes, start, end, brk=None):
     """Missing-minute runs of a day: minutes = present minutes inside start..end. Returns (lead, tail, inner, longest)
     where lead / tail = missing minutes before the first / after the last present minute, inner = the longest run
     between two present minutes and longest = (from, to, length) of the longest run of all three (to = the first
-    present minute after it, or end + 1; (None, None, 0) when nothing is missing)."""
+    present minute after it, or end + 1; (None, None, 0) when nothing is missing). brk = (break_start, break_end)
+    minutes (end exclusive): the break minutes are not expected; a run before and after the break counts as one run
+    of the missing allowed minutes and a stored bar inside the break does not count as present."""
+    start, end = int(start), int(end)
     p = np.unique(np.asarray(minutes, dtype=int))
     p = p[(p >= start) & (p <= end)]
-    if not len(p):
-        n = end - start + 1
+    b = break_in(None, {None: brk} if brk else {}, start, end)
+    if b is None:
+        if not len(p):
+            n = end - start + 1
+            return n, n, 0, (start, end + 1, n)
+        lead, tail = int(p[0] - start), int(end - p[-1])
+        best = (None, None, 0)
+        if lead:
+            best = (start, int(p[0]), lead)
+        inner = 0
+        if len(p) > 1:
+            gaps = np.diff(p) - 1
+            i = int(np.argmax(gaps))
+            inner = int(gaps[i])
+            if inner > best[2]:
+                best = (int(p[i] + 1), int(p[i + 1]), inner)
+        if tail > best[2]:
+            best = (int(p[-1] + 1), end + 1, tail)
+        return lead, tail, inner, best
+    lo, hi = b
+    blen = hi - lo
+    n = end - start + 1 - blen
+    allowed = p[(p < lo) | (p >= hi)]
+    idx = np.unique(np.where(allowed < lo, allowed - start, allowed - start - blen))
+    if not len(idx):
         return n, n, 0, (start, end + 1, n)
-    lead, tail = int(p[0] - start), int(end - p[-1])
+
+    def to_min(j):
+        return int(j + start if j < lo - start else j + start + blen)
+
+    lead, tail = int(idx[0]), int(n - 1 - idx[-1])
     best = (None, None, 0)
     if lead:
-        best = (start, int(p[0]), lead)
+        best = (start, to_min(idx[0]), lead)
     inner = 0
-    if len(p) > 1:
-        gaps = np.diff(p) - 1
+    if len(idx) > 1:
+        gaps = np.diff(idx) - 1
         i = int(np.argmax(gaps))
         inner = int(gaps[i])
         if inner > best[2]:
-            best = (int(p[i] + 1), int(p[i + 1]), inner)
+            best = (to_min(idx[i] + 1), to_min(idx[i + 1]), inner)
     if tail > best[2]:
-        best = (int(p[-1] + 1), end + 1, tail)
+        best = (to_min(idx[-1] + 1), end + 1, tail)
     return lead, tail, inner, best
 
 
@@ -240,14 +293,16 @@ def _prev20(values, hist):
     return out
 
 
-def step1(t, sides, cal, fo):
+def step1(t, sides, cal, fo, breaks=None):
     """Step 1 of one stock, one numpy pass. t = the stock's loaded traded days in date order (date, source,
-    day_flags); sides = {KITE / ICICI: its days.parquet frame or None}; cal = calendar_windows; fo = old-era F&O stock.
+    day_flags); sides = {KITE / ICICI: its days.parquet frame or None}; cal = calendar_windows; fo = old-era F&O stock;
+    breaks = {date: (break_start minute, break_end minute)} (load_breaks format; None = no breaks).
     Returns a dict of arrays, one entry per day that has a days.parquet row and a window (date, dn, source, start,
     end, n, kind, bars, rows, vol, first, last, normal, usual, late, early, zero, checked, suspect, flags, fo_era) and
     the counts no_days_row / no_times. normal / usual = median bars / missing minutes of the 20 earlier non-calendar
     days (NaN with fewer)."""
     dates = list(t["date"])
+    breaks = norm_breaks(breaks)
     dn = day_numbers(dates)
     nt = len(dates)
     src = t["source"].to_numpy(object)
@@ -275,6 +330,8 @@ def step1(t, sides, cal, fo):
     start = np.full(nt, DAY_FROM, np.int64)
     end = np.where(era, FO_END, DAY_TO).astype(np.int64)
     kind = np.full(nt, "", object)
+    blo = np.full(nt, -1, np.int64)
+    bhi = np.full(nt, -1, np.int64)
     iscal = np.zeros(nt, bool)
     keep = have.copy()
     no_times = 0
@@ -287,10 +344,15 @@ def step1(t, sides, cal, fo):
                 no_times += 1
             else:
                 start[i], end[i], _, kind[i] = w
+                b = break_in(dates[i], breaks, start[i], end[i])
+                if b is not None:
+                    blo[i], bhi[i] = b
     k = np.flatnonzero(keep)
     bars = (rows - out)[k].astype(float)
     start, end, kind, iscal, era = start[k], end[k], kind[k], iscal[k], era[k]
-    n = (end - start + 1).astype(float)
+    blo, bhi = blo[k], bhi[k]
+    has_break = bhi > blo
+    n = (end - start + 1 - np.where(has_break, bhi - blo, 0)).astype(float)
     deficit = n - bars
     hist = ~iscal
     normal, usual = _prev20(bars, hist), _prev20(deficit, hist)
@@ -300,7 +362,15 @@ def step1(t, sides, cal, fo):
         late = ~np.isnan(f) & (f >= start) & (f - start >= GAP_MIN)
         early = ~np.isnan(l_) & (l_ <= end) & (end - l_ >= GAP_MIN)
         zero = (rows[k] > 0) & np.isfinite(v) & (v == 0)
-        count = deficit > usual + COUNT_T
+        count = (deficit > usual + COUNT_T) | (has_break & (deficit >= usual + GAP_MIN))
+    for i in np.flatnonzero(has_break):
+        s0, e0, lo, hi = int(start[i]), int(end[i]), int(blo[i]), int(bhi[i])
+        if not np.isnan(f[i]) and s0 <= f[i] <= e0:
+            lead = int(f[i] - s0) - max(0, min(int(f[i]), hi) - lo)
+            late[i] = lead >= GAP_MIN
+        if not np.isnan(l_[i]) and s0 <= l_[i] <= e0:
+            tail = int(e0 - l_[i]) - max(0, min(e0 + 1, hi) - max(int(l_[i]) + 1, lo))
+            early[i] = tail >= GAP_MIN
     fl = np.array([a or (b if isinstance(b, str) else "") for a, b in zip(flags[k], lab[k])], dtype=object)
     return {"date": [dates[i] for i in k], "dn": dn[k], "source": src[k], "start": start, "end": end,
             "n": n.astype(np.int64), "kind": kind, "bars": bars.astype(np.int64), "rows": rows[k], "vol": v,
@@ -357,9 +427,10 @@ class HoleCheck:
     stock (MARKET_WIDE, thin days, step 2); .frame() / .summary() / .info() / .report_lines() at the end.
     trades: a frame security_id / date / trades instead of reading the bhavcopy (tests)."""
 
-    def __init__(self, folder, calendar=None, symbols=None, log=print, trades=None):
+    def __init__(self, folder, calendar=None, symbols=None, log=print, trades=None, breaks=None):
         self.folder, self.symbols, self.log = folder, symbols or {}, log
         self.cal = calendar_windows(calendar)
+        self.breaks = norm_breaks(breaks)
         self.rows, self.notes = [], []
         self.stocks = Counter()            # checked / fewer_days / not_full
         self.days = Counter()              # checked / suspect / thin / no_bhav / market_wide / read / not_read / ...
@@ -396,7 +467,7 @@ class HoleCheck:
                 icici = mc.read_side(st.stock_dir(self.folder, sid), ICICI_COLUMNS)
             fo = bool(kite is not None and len(kite) and is_old_era_fo(
                 kite["date"], kite["last_bar"] if "last_bar" in kite else [None] * len(kite), self.cal))
-            r = step1(t, {mc.KITE: kite, mc.ICICI: icici}, self.cal, fo)
+            r = step1(t, {mc.KITE: kite, mc.ICICI: icici}, self.cal, fo, self.breaks)
             self.days["no_days_row"] += r["no_days_row"]
             self.days["no_times"] += r["no_times"]
             chk, sus = r["checked"], r["suspect"]
@@ -445,12 +516,15 @@ class HoleCheck:
                 if dn in self.mw:
                     self.days["market_wide"] += 1
                     share, c = self.mw[dn]
+                    ev = [f"market-wide date: {share:.0%} of {c:,} checked stocks suspect", f"usual missing {usual:g} min"]
+                    brk = break_in(d, self.breaks, s, e)
+                    if brk is not None:
+                        ev.append(f"break {fmt(brk[0])}-{fmt(brk[1])}")
                     self.rows.append(self._row(sid, d, src, (s, e, n, kind), normal, tr, {
                         "bars": bars, "traded_bars": "", "first_bar": fmt(None if np.isnan(first) else first),
                         "last_bar": fmt(None if np.isnan(last) else last), "longest_gap_from": "",
                         "longest_gap_to": "", "longest_gap_min": "", "longest_traded_gap_min": "",
-                        "label": MARKET_WIDE},
-                        [f"market-wide date: {share:.0%} of {c:,} checked stocks suspect", f"usual missing {usual:g} min"]))
+                        "label": MARKET_WIDE}, ev))
                     continue
                 todo.setdefault(sid, []).append(x + (tr,))
             self.mw_bars = mw_bars
@@ -493,11 +567,14 @@ class HoleCheck:
                     day = bars[bars["_d"] == d] if bars is not None else None
                     mins = day["_m"].to_numpy(int) if day is not None else np.array([], int)
                     vol = day["volume"].to_numpy(float) if day is not None else np.array([], float)
+                    brk = break_in(d, self.breaks, s, e)
                     inside = (mins >= s) & (mins <= e)
+                    if brk is not None:
+                        inside &= ~((mins >= brk[0]) & (mins < brk[1]))
                     present = np.unique(mins[inside])
                     traded = np.unique(mins[inside & (vol > 0)])
-                    lead, tail, inner, (gf, gt, gl) = runs(present, s, e)
-                    tl = runs(traded, s, e)[3][2]
+                    lead, tail, inner, (gf, gt, gl) = runs(present, s, e, brk)
+                    tl = runs(traded, s, e, brk)[3][2]
                     short = (n - len(present)) > usual + GAP_MIN
                     zero = len(present) > 0 and not len(traded)
                     lab = labels(lead, tail, inner, short, zero)
@@ -509,6 +586,8 @@ class HoleCheck:
                         ev.append("VOLUME_DIFF")
                     if kind:
                         ev.append(f"calendar {kind} {fmt(s)}-{fmt(e)}")
+                    if brk is not None:
+                        ev.append(f"break {fmt(brk[0])}-{fmt(brk[1])}")
                     if fo:
                         ev.append("old-era F&O stock: window to 15:14")
                     self.rows.append(self._row(sid, d, src, (s, e, n, kind), normal, tr, {

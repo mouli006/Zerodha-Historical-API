@@ -146,8 +146,9 @@ def copy_progress(with_data_root, without_data_root, underlying, source, run_dat
         if rows:
             db.executemany(f"INSERT OR REPLACE INTO chunks ({', '.join(use)}) VALUES ({', '.join('?' * len(use))})",
                            [[row[i] for i in idx] for row in rows])
-        start = str(datetime.combine(run_date, fno.WINDOW[0]))
-        end = str(datetime.combine(run_date, fno.WINDOW[1]))
+        win = fno.day_window(run_date)
+        start = str(datetime.combine(run_date, win[0]))
+        end = str(datetime.combine(run_date, win[1]))
         now = datetime.now().isoformat(timespec="seconds")
         for name in sorted(zero):
             c = symbols.get(name)

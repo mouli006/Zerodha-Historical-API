@@ -155,8 +155,19 @@ def page_info(now=None, env=None, live=None, weekday=None):
     tail = ("Kite = Dhan" if all(a is True for a in agree) else "Kite ≠ Dhan" if any(a is False for a in agree)
             else "one broker's list only" if any(r["next"] for r in rows) else "no saved expiry list yet")
     saved = lambda u, d: all(day_saved(stores[s], u, s, d) for s in SOURCES)
+    b = banner(nexts, now, saved)
+    special, _ = fno._special_sessions()
+    extra = []
+    for d, row in sorted((special or {}).items()):
+        if row[1] and row[2]:
+            continue
+        if today - timedelta(days=10) <= d <= today + timedelta(days=10):
+            extra.append(f"⚠ {row[0]} special session {d.isoformat()} ({fmt(d)}) has no times in "
+                         "manual_special_sessions.csv; enter them before the session.")
+    if extra:
+        b = {"level": "red" if b["level"] == "red" else "yellow", "lines": list(b["lines"]) + extra}
     return {"today": today.isoformat(), "indexes": rows, "line": " · ".join(parts) + f" ({tail})",
-            "banner": banner(nexts, now, saved)}
+            "banner": b}
 
 
 def safe_page_info(**kw):

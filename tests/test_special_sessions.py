@@ -147,10 +147,10 @@ def by_day(rows):
 def test_repo_copy_is_used_without_a_data_copy_and_holds_the_20_dates_plus_the_next(tmp_path):
     assert ss.path_of(str(tmp_path)) == ss.REPO_COPY
     df = ss.load_special_sessions(str(tmp_path))
-    assert len(df) == 21 and list(df.columns) == ss.COLUMNS and list(df["date"]) == sorted(df["date"])
+    assert len(df) == 22 and list(df.columns) == ss.COLUMNS and list(df["date"]) == sorted(df["date"])
     weekend = ss.weekend_dates(str(tmp_path))
     assert len(weekend) == 12 and SUN_NEXT in weekend   # the 11 sessions found, plus 2026-11-08
-    assert set(df.loc[df["in_bhavcopy"] == "no", "date"]) == set(weekend)
+    assert set(df.loc[df["in_bhavcopy"] == "no", "date"]) == set(weekend) | {date(2027, 10, 29)}
     assert df.loc[df["date"] == SUN_NEXT, ["start", "end"]].values.tolist() == [["14:20", "15:30"]]
 
 

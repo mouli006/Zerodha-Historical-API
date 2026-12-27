@@ -196,14 +196,19 @@ the first rule (D264) after three read-only count rounds (`cc_out\20261213-0952-
   non-calendar days whose median of missing minutes ("usual", each day against its own window) is <= 5 (`GATE_USUAL`).
   Fewer than 20 days (IPO days too) or a higher usual: not checked (counted). Dhan (#260 part 2), F&O futures later.
 - **Window** (`expected_window`): a special-sessions calendar day = its start .. end − 1 minute (the file's end is
-  exclusive; a row without times is not checked); else 09:15-15:29 (375 bars). **Two eras (point 127):** an old-era F&O
+  exclusive; a row without times is not checked), minus its optional break when the file has `break_start` /
+  `break_end` (`load_breaks`; `HoleCheck` / `step1` take `breaks=None`, `audit.py` passes `load_breaks(folder)`);
+  else 09:15-15:29 (375 bars). On a break day `expected_bars` is the window minus the break (2024-05-18: 105),
+  step 2 ignores break minutes and stored bars inside them, a run before and after the break is one run of the really
+  missing minutes, the thin rule uses the new number of minutes, and the evidence names the break. **Two eras (point 127):** an old-era F&O
   stock ends at 15:14 (360) on 2026-08-03 .. 2026-12-04, also on Muhurat 2026-11-08 (14:20-15:14 = 55); from 2026-12-07
   every stock runs to 15:29. Old-era F&O stock = its median Kite `last_bar` over the whole era (calendar days left out)
   <= 15:14 (`is_old_era_fo`). The F&O bhavcopy zips (`fo_list`) were not used: they exist only from 2026-10-07.
 - **Step 1** (`step1`, one numpy pass per stock; own column lists through `minute_combined.read_side`, the #251 pattern;
   `minute_combined.py` unchanged): bars = `minute_rows` (ICICI: − `bars_outside`). Suspect when `first_bar` >= start
   + 15 min, or `last_bar` <= end − 15 min (ICICI: only a first / last bar inside the window is used), or bars with
-  `minute_volume` 0, or missing minutes > usual + 30 (`COUNT_T`). SHORT_DAY is **not** a step-1 trigger.
+  `minute_volume` 0, or missing minutes > usual + 30 (`COUNT_T`); on a day with a break the missing minutes are
+  counted without the break and a deficit of usual + `GAP_MIN` (15) is enough to reach step 2. SHORT_DAY is **not** a step-1 trigger.
 - **Thin day:** a suspect day whose bhavcopy trades (year files, EQ / BE / BZ with volume > 0, ISIN → owner, summed per
   stock-day; read once, `read_trades`) are below the window's minutes is skipped: the stock simply traded little
   (INDIANCARD 22 May 2015: 1 trade, 1 bar at 15:29). Counted; a day without a bhavcopy row is never skipped (counted).
@@ -220,7 +225,8 @@ the first rule (D264) after three read-only count rounds (`cc_out\20261213-0952-
   (missing > usual + 15, no run >= 15), ALL_ZERO_VOLUME (bars, none traded). `longest_traded_gap_min` and
   `bhav_trades` are evidence only; the evidence column adds usual missing, VOLUME_DIFF, the calendar row, the 15:14
   window. Step 2 stops reading after 300 s in one run (`STEP2_LIMIT`); later days are counted "NOT read".
-- **Known:** Kite's zero-volume filling changes over time (Dec 2018: mid stocks with 100-170 unfilled quiet minutes a
+- **Known:** 2021-02-24 (break 11:44-15:45) stays a real loss: a stock that stops at 11:43 gets EARLY_END; a full
+  stock (224 bars) gets no note. Kite's zero-volume filling changes over time (Dec 2018: mid stocks with 100-170 unfilled quiet minutes a
   day); with usual <= 5 they can still reach step 2 through the +30 count and show SHORT_DAY or short INSIDE_GAP runs.
 - **Flag only:** never in `gaps.csv`; reason, kind, VERDICT and exit code never change. `report.txt` (Flags): stocks
   checked / not, stock-days checked (Kite / ICICI), suspect, thin skipped, no bhavcopy row, MARKET_WIDE dates and days,

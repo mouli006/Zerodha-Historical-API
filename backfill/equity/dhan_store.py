@@ -110,9 +110,18 @@ def traded_mask(bars):
     return bars["volume"].to_numpy() > 0 if len(bars) else np.zeros(0, bool)
 
 
-def day_row(frame, info, bhav, fetched_at="", run_id=""):
+def hours_bounds(hours=None):
+    """(start, end exclusive, break_start or None, break_end or None) in minutes of the day; None = 09:15-15:29."""
+    if hours is None:
+        return 9 * 60 + 15, 15 * 60 + 30, None, None
+    return hours
+
+
+def day_row(frame, info, bhav, fetched_at="", run_id="", hours=None):
     """The days.parquet row of one stock-day. frame: the day's stored bars (may be empty); info: security_id, symbol,
-    series, isin, dhan_id, match; bhav: {open, high, low, close, last, volume} of the day's bhavcopy row (or None)."""
+    series, isin, dhan_id, match; bhav: {open, high, low, close, last, volume} of the day's bhavcopy row (or None);
+    hours: None = the session 09:15-15:29, else a special day's (start, end exclusive, break_start or None, break_end
+    or None) in minutes of the day (dhan_update.session_hours)."""
     row = {c: np.nan for c in DAY_COLUMNS}
     row.update(date=info["date"], symbol=info["symbol"], series=info["series"], isin=info["isin"],
                dhan_id=info.get("dhan_id", ""), first_bar="", last_bar="", fetched_at=fetched_at, run_id=run_id)
@@ -125,7 +134,14 @@ def day_row(frame, info, bhav, fetched_at="", run_id=""):
         return row
     bars, _ = ms.clean_bars(frame) if len(frame) else (frame, None)
     hm = bars["ts"].dt.strftime("%H:%M") if len(bars) else pd.Series(dtype=str)
-    inside = ((hm >= SESSION_FROM) & (hm <= SESSION_TO)).to_numpy() if len(bars) else np.zeros(0, bool)
+    a, b, bs, be = hours_bounds(hours)
+    if len(bars):
+        mins = (bars["ts"].dt.hour * 60 + bars["ts"].dt.minute).to_numpy()
+        inside = (mins >= a) & (mins < b)
+        if bs is not None:
+            inside &= ~((mins >= bs) & (mins < be))
+    else:
+        inside = np.zeros(0, bool)
     s = bars[inside].sort_values("ts", kind="stable") if len(bars) else bars
     row.update(minute_rows=int(len(frame)), session_rows=int(len(s)), traded_rows=int(traded_mask(s).sum()),
                fill_rows=int(fill_mask(s).sum()), bars_outside=int(len(bars) - len(s)))

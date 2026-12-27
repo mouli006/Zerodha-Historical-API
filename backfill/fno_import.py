@@ -314,8 +314,9 @@ def write_rows(save, day_dir, underlying, source, run_date):
     files = fno_derive.contract_files(day_dir)
     zero = zero_listed(day_dir)
     run = fno.run_key(underlying, run_date, source)
-    start = str(datetime.combine(run_date, fno.WINDOW[0]))
-    end = str(datetime.combine(run_date, fno.WINDOW[1]))
+    win = fno.day_window(run_date)
+    start = str(datetime.combine(run_date, win[0]))
+    end = str(datetime.combine(run_date, win[1]))
     now = datetime.now().isoformat(timespec="seconds")
     rows, n_file, n_zero, n_none = [], 0, 0, 0
     for name, c in sorted(symbols.items()):
