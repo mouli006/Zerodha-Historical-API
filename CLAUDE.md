@@ -42,6 +42,7 @@ A local Flask app ("Kite Backfill", one machine) that:
 - `adjustments.py`: build / show / check split / bonus factors (price move confirmed by ISIN change or NSE CSV), fetch-actions (NSE corporate actions). See docs/dev/adjustments.md.
 - `backfill/equity/demergers.py` (+ `python -m backfill.equity.demergers check`): hand-made demerger price list, `demerger_factor`, `look_back_start`, `adjusted_prices` (prices only, never volume). See docs/dev/demergers.md.
 - `exits.py`: build / show / check the exit list (status, exit reason, suggested treatment) and listing kinds. See docs/dev/exits.md.
+- `backfill/equity/exit_values.py` (+ `python -m backfill.equity.exit_values check`): hand-made exit values list, `exit_value`, `exit_values` (last close or zero by list / reason rule). See docs/dev/exit_values.md.
 - `equity_update.py`: the daily equity update, runs cm_bhav / security_master / adjustments / exits / index_membership (and nse_reference, index fetch) in order. See docs/dev/equity_update.md.
 - `index_membership.py`: fetch (network) / build / members / show / check NIFTY index membership and AMFI categories, point in time. See docs/dev/index_membership.md.
 - `equity_minute.py`: Kite 1-minute / EOD plan: tokens / probe (Kite network) / gaps / show -> the vendor gap list. See docs/dev/equity_minute_plan.md.
@@ -133,6 +134,7 @@ Web
 | split / bonus factors (detection, confirmation, manual overrides, loaders) | docs/dev/adjustments.md |
 | demerger prices (list, FACTOR / RESTART, demerger_factor, look_back_start, adjusted_prices, check) | docs/dev/demergers.md |
 | exit list and listing kinds (reasons, priority, treatments, loaders) | docs/dev/exits.md |
+| exit values (hand-made list, LAST_CLOSE / ZERO rule, exit_value, exit_values, check, how to add a stock) | docs/dev/exit_values.md |
 | daily equity update (steps, up to date, warnings vs. failures, log) | docs/dev/equity_update.md |
 | index membership and AMFI categories (sources, notice parsing, walk, checks, loaders, limits) | docs/dev/index_membership.md |
 | Kite 1-minute / EOD plan (Part 0 findings, tokens, probe, adjustment periods, gap list) | docs/dev/equity_minute_plan.md |

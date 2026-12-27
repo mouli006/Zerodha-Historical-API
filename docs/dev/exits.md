@@ -102,7 +102,9 @@ RELISTED, SUSPENDED, RIGHTS_ENDED, ETF_ENDED, UNKNOWN.
   - `WRITE_DOWN`: LIQUIDATION, COMPULSORY_DELISTING, UNKNOWN with a distress hint.
   - `NOT_APPLICABLE`: RIGHTS_ENDED, ETF_ENDED (a rights entitlement ends by design; an ETF is not a company).
   - `REVIEW`: anything else (incl. a MERGER with a ratio but no acquirer, SUSPENDED).
-- **This is only a suggestion. The backtest decides the actual value of an exited holding.**
+- **This is only a suggestion. The backtest decides the actual value of an exited holding.** What one held share is
+  actually worth (last close or zero, from the hand-made list and the reason rule) is in
+  `backfill/equity/exit_values.py`; see `docs/dev/exit_values.md`.
 
 ## Part 4: listing kinds (first appearance), in this order
 1. `IN_DATA_FROM_START`: first seen within the first `--start-days` (`START_DAYS` 20) trading days of the data.
