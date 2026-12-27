@@ -5,7 +5,8 @@ afternoon, sometimes on a Sunday), Union Budget weekends, special Saturdays, and
 This calendar is kept by hand, and `cm_bhav.py --special` fetches the weekend ones into the CM bhavcopy store.
 - Code: `backfill/equity/special_sessions.py` (the calendar, read only) and `cm_bhav.py --special [--apply]`
   (`backfill/cm_bhav.py`: `special_plan`, `check_special`, `run(special=True)`).
-- Other readers today (none reads `start`; only `minute_combined` reads `end`): `minute_combined` (`session_kind`
+- Other readers today (`minute_combined` reads `end`; the audit's minute-hole check `audit_minutes` reads `start` and
+  `end`; the others use only `date` and `kind`): `minute_combined` (`session_kind`
   in the day table; `load_minute_best` keeps bars outside 09:15-15:29 on a calendar day, before `end`), the audit's `expected_days`
   (adds the weekend dates), `cm_bhav.py --special` (weekend rows only), the ICICI `TOO_MANY_BARS` guard (skipped on
   calendar days) and `minute_dayempty` (MUHURAT rows only). No stored minute row or label was changed (see "Later use").
@@ -52,8 +53,12 @@ Rows (21):
 - **2 outages:** 2017-07-10 (late open 12:30) and 2021-02-24 (NSE halt 11:40, pre-open 15:30-15:38, normal market
   15:45-17:00; one row 09:15-17:00, as the file has one window per day).
 - **2026-11-08:** a Muhurat Sunday, 14:20-15:30.
-- **All `end` times were compared with NSE's circulars and broker notices on 27 Dec 2026.** One differs: 2015-11-11 has 18:46, the market closed at
-  18:45; it cuts no stored bar and stays.
+- **Compared on 27 Dec 2026:** the `end` times of the Muhurat sessions and of the two half-day Saturdays (2024-03-02,
+  2024-05-18), with exchange circulars, broker and press notices. One differs: 2015-11-11 has 18:46, the market closed at
+  18:45; it cuts no stored bar and stays. Not looked up again: the full-day weekend sessions, 2017-07-10 and 2021-02-24.
+- **P325 and the audit:** with `end` 19:30 the window of the minute-hole check on 2016-10-30 and 2017-10-19 is 60 minutes
+  (18:30-19:29) instead of 46. A stock whose last bar is 19:14 or earlier can get a new row in `minute_holes.csv` (a flag
+  only; no bar, gap or exit code changes).
 
 ## Loader (`backfill/equity/special_sessions.py`)
 - `load_special_sessions(folder=None)` returns every row sorted by date (`date` as `datetime.date`, the rest as text).

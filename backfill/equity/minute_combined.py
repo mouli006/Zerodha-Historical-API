@@ -85,8 +85,9 @@ class CombinedError(mp.MinutePlanError):
 
 class AttrsTable(pd.DataFrame):
     """A table kept in attrs. pd.concat compares the attrs of its inputs with ==, and a plain DataFrame has no single
-    answer to that, so joining the bars of two stocks stopped with a ValueError (P320). Here == between two whole
-    tables is one True / False (the same table or not); everything else, also == on a column, is a normal DataFrame."""
+    answer to that, so joining the bars of two stocks stopped with a ValueError (P320). Here == and != on the whole
+    table, with anything, are one True / False (the same object or not): use .eq() / .ne() / .equals() for values. Everything
+    else, also == on one column, is a normal DataFrame."""
 
     @property
     def _constructor(self):

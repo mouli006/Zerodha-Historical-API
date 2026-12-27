@@ -114,8 +114,8 @@ not change. The guard uses the same rule, numbers and formulas for a **traded** 
 
 ## Joining several stocks (P320)
 `pd.concat([load_minute_best(a), load_minute_best(b)])` works; the joined table has no `attrs`, so read each stock's
-`attrs` first. `attrs["days"]` and `attrs["guard"]` are `AttrsTable`s: normal DataFrames, but `==` between two whole tables
-is one True / False (use `.eq()` or `.equals()` to compare values).
+`attrs` first. `attrs["days"]` and `attrs["guard"]` are `AttrsTable`s: normal DataFrames, but `==` / `!=` on the whole
+table, with anything, is one True / False (use `.eq()`, `.ne()` or `.equals()` to compare values).
 
 ## API
 - **`day_sources(key, start=None, end=None, folder=None, context=None, guard=True)`** returns one row per day

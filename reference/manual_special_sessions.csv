@@ -1,7 +1,7 @@
 date,weekday,kind,start,end,in_bhavcopy,evidence,note
 2015-02-28,Sat,BUDGET_WEEKEND,09:15,15:30,no,Kite 1068 stocks with minutes 09:15-15:29 (median 375 bars); no bhavcopy row; all EXTRA_SESSION,Union Budget Saturday
 2015-11-11,Wed,MUHURAT,17:38,18:46,yes,bhav EQ trades 1.31 M vs 20-day median 7.02 M (0.19); Kite 1083 stocks 17:38-18:45 (median 62 bars),first bar 17:38 for most stocks and 17:45 for others; ICICI has no minutes (ICICI_EMPTY)
-2016-10-30,Sun,MUHURAT,18:30,19:30,no,Kite 1189 stocks 18:30-19:15 (some to 19:29; median 46 bars); no bhavcopy row; all EXTRA_SESSION,end 19:30 from the notice of the exchanges (P325); Kite stops at 19:15 for most stocks
+2016-10-30,Sun,MUHURAT,18:30,19:30,no,Kite 1189 stocks 18:30-19:15 (some to 19:29; median 46 bars); no bhavcopy row; all EXTRA_SESSION,end 19:30 from the Zerodha bulletin of 20 Oct 2016 and PTI / Business Standard; NSE circular of 2016 not read (P325); Kite stops at 19:15 for most stocks
 2017-07-10,Mon,OUTAGE,12:30,15:30,yes,bhav EQ trades 1.89 M vs 20-day median 8.66 M (0.22); Kite 1237 stocks 12:30-15:29 (median 180 bars),late open after an outage; Kite VOLUME_DIFF on 916 stocks
 2017-10-19,Thu,MUHURAT,18:30,19:30,yes,bhav EQ trades 2.17 M vs 20-day median 9.81 M (0.22); Kite 1261 stocks 18:30-19:15 (median 46 bars),Kite has no day candle (DAY_EMPTY 1256); kite_gaps KITE_MISSING_SESSION; end 19:30 from NSE circular NSE/CMTR/35993 (P325); Kite stops at 19:15 for most stocks
 2018-11-07,Wed,MUHURAT,17:30,18:30,yes,bhav EQ trades 1.91 M vs 20-day median 12.95 M (0.15); Kite 1321 stocks 17:30-18:29 (median 60 bars),Kite has no day candle (DAY_EMPTY 1307); kite_gaps KITE_MISSING_SESSION
