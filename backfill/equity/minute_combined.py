@@ -83,6 +83,24 @@ class CombinedError(mp.MinutePlanError):
     pass
 
 
+class AttrsTable(pd.DataFrame):
+    """A table kept in attrs. pd.concat compares the attrs of its inputs with ==, and a plain DataFrame has no single
+    answer to that, so joining the bars of two stocks stopped with a ValueError (P320). Here == between two whole
+    tables is one True / False (the same table or not); everything else, also == on a column, is a normal DataFrame."""
+
+    @property
+    def _constructor(self):
+        return AttrsTable
+
+    def __eq__(self, other):
+        return self is other
+
+    def __ne__(self, other):
+        return self is not other
+
+    __hash__ = None
+
+
 # ---- the rule (pure) ----
 
 def traded_days(rows):
@@ -383,7 +401,8 @@ def _day_prices(folder, sid, src, dates, ctx):
 def _guard_side(folder, sid, src, d, want, bhav, ctx):
     """The skipped days (dicts of GUARD_COLUMNS) of source src among the dates want; d = its days.parquet frame, bhav =
     _bhav_prices. Two passes of price_guard.price_lists: (1) on the stored day values, the audit's rule, which gives
-    the suspect days; (2) only these, on the bars the loader gives, a missing stored bhavcopy price taken from bhav.
+    the suspect days (a missing stored bhavcopy high / low taken from bhav, P323); (2) only these, on the bars the
+    loader gives, every missing stored bhavcopy price taken from bhav. A bhavcopy price of 0 counts as missing (P324).
     The stored day values also count bars the loader drops (a zero price, a bar outside the session), so pass 1 alone
     would skip good days (GILLANDERS 2018-12-14, DHANI 2023-08-16). A days.parquet without the needed columns is not
     checked, and a suspect day without a loaded bar is not skipped (never an error)."""
@@ -396,11 +415,12 @@ def _guard_side(folder, sid, src, d, want, bhav, ctx):
 
     def nse(f, c, fill=False):
         x = pd.to_numeric(f[f"bhav_{c}"], errors="coerce").to_numpy(float)
-        return np.where(np.isfinite(x), x, bhav[c].reindex(f["date"]).to_numpy(float)) if fill else x
+        return np.where(np.isfinite(x) & (x > 0), x, bhav[c].reindex(f["date"]).to_numpy(float)) if fill else x
 
     last = bhav["last"].reindex(d["date"]).to_numpy(float)
     lc, lh, ll = pg.loaded_values(src, d)
-    d = d[pg.price_lists(lc, lh, ll, nse(d, "close"), last, nse(d, "high"), nse(d, "low"))[2] != ""]
+    d = d[pg.price_lists(lc, lh, ll, nse(d, "close"), last, nse(d, "high", fill=True),
+                         nse(d, "low", fill=True))[2] != ""]
     if not len(d):
         return []
     got = _day_prices(folder, sid, src, set(d["date"]), ctx)
@@ -480,8 +500,9 @@ def load_minute_best(key, start=None, end=None, prices="raw", clean=True, regula
     also the NO_BHAV_ROW days. guard=True (default): the price guard (#282, see day_sources) leaves price-off KITE /
     ICICI days out, the ICICI bars with a negative volume are dropped (icici_store.load_minute_icici
     drop_negative_volume=True) and the special-session end cuts later bars; guard=False is the rule without these
-    three. attrs["days"] = the day table, attrs["clean"]
-    = {source: clean counts} (DHAN only when DHAN days were loaded), attrs["guard"] = the skipped days (a
+    three; the guard judges a day on the default bars, also with clean=False or regular_hours=False. The results of
+    several stocks can be joined with pd.concat (the joined table has no attrs). attrs["days"] = the day table,
+    attrs["clean"] = {source: clean counts} (DHAN only when DHAN days were loaded), attrs["guard"] = the skipped days (a
     DataFrame, GUARD_COLUMNS, empty when none or guard=False), attrs["negative_volume_dropped"] = the dropped ICICI
     bars (0 when none). A Dhan zero-volume bar is a minute without a trade: it stays with volume 0. NoMinuteData when
     no day has bars (the text says how many days the price guard left out, if any)."""
@@ -530,7 +551,10 @@ def load_minute_best(key, start=None, end=None, prices="raw", clean=True, regula
         out, d = out[keep], d[keep]
     out = out.assign(day_flags=d.map(dict(zip(days["date"], days["day_flags"]))).to_numpy())
     out = out.sort_values("ts", kind="stable").reset_index(drop=True)[BAR_COLUMNS]
-    out.attrs = {"days": days, "clean": cleaned, "guard": skipped, "negative_volume_dropped": neg_dropped}
+    table = AttrsTable(days)
+    table.attrs = days.attrs
+    out.attrs = {"days": table, "clean": cleaned, "guard": AttrsTable(skipped),
+                 "negative_volume_dropped": neg_dropped}
     return out
 
 

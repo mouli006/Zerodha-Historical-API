@@ -31,7 +31,9 @@ def price_lists(loaded_close, loaded_high, loaded_low, bhav_close, bhav_last, bh
     close_off = min(|close / close - 1|, |close / LAST - 1|);
     hl_off = max(|high / high - 1|, |low / low - 1|);
     list = CLOSE when close_off > CLOSE_OFF, else HIGHLOW when hl_off > HL_OFF, else "".
-    A missing price gives NaN and is never listed."""
+    A missing price gives NaN and is never listed; a bhavcopy price of 0 (or less) counts as missing (P324)."""
+    bhav_close, bhav_last, bhav_high, bhav_low = (np.where(x > 0, x, np.nan)
+                                                  for x in (bhav_close, bhav_last, bhav_high, bhav_low))
     with np.errstate(divide="ignore", invalid="ignore"):
         co = np.fmin(np.abs(loaded_close / bhav_close - 1), np.abs(loaded_close / bhav_last - 1))
         hl = np.fmax(np.abs(loaded_high / bhav_high - 1), np.abs(loaded_low / bhav_low - 1))

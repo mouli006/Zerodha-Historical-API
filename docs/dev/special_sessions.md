@@ -5,8 +5,8 @@ afternoon, sometimes on a Sunday), Union Budget weekends, special Saturdays, and
 This calendar is kept by hand, and `cm_bhav.py --special` fetches the weekend ones into the CM bhavcopy store.
 - Code: `backfill/equity/special_sessions.py` (the calendar, read only) and `cm_bhav.py --special [--apply]`
   (`backfill/cm_bhav.py`: `special_plan`, `check_special`, `run(special=True)`).
-- Other readers today (all use only `date` and `kind`, none reads `start` / `end`): `minute_combined` (`session_kind`
-  in the day table; `load_minute_best` keeps bars outside 09:15-15:29 on a calendar day), the audit's `expected_days`
+- Other readers today (none reads `start`; only `minute_combined` reads `end`): `minute_combined` (`session_kind`
+  in the day table; `load_minute_best` keeps bars outside 09:15-15:29 on a calendar day, before `end`), the audit's `expected_days`
   (adds the weekend dates), `cm_bhav.py --special` (weekend rows only), the ICICI `TOO_MANY_BARS` guard (skipped on
   calendar days) and `minute_dayempty` (MUHURAT rows only). No stored minute row or label was changed (see "Later use").
 
@@ -37,7 +37,7 @@ This calendar is kept by hand, and `cm_bhav.py --special` fetches the weekend on
 |---|---|
 | `date`, `weekday` | YYYY-MM-DD and Mon..Sun. They must agree. |
 | `kind` | `MUHURAT`, `BUDGET_WEEKEND`, `SPECIAL_SATURDAY` or `OUTAGE` |
-| `start`, `end` | HH:MM IST: the first Kite bar and the last bar + 1 minute. Blank until known (2026-11-08). |
+| `start`, `end` | HH:MM IST. `start`: the first Kite bar. `end`: the close of NSE's normal market. The loader cuts bars from `end` on, so take it from NSE's circular, never from the last Kite bar: on 2016-10-30 and 2017-10-19 Kite stops at 19:15 for most stocks, the market closed at 19:30 (P325). Blank until known. |
 | `in_bhavcopy` | `yes` / `no`, as found on 27 Oct. It is information only, so `--special` does not read it. |
 | `evidence` | one line: bhavcopy trades vs. the 20-day median, Kite span, median bars, stock count |
 | `note` | free text |
@@ -51,7 +51,9 @@ Rows (21):
   (evenings), and 2025-10-21 (13:45-14:45).
 - **2 outages:** 2017-07-10 (late open 12:30) and 2021-02-24 (NSE halt 11:40, pre-open 15:30-15:38, normal market
   15:45-17:00; one row 09:15-17:00, as the file has one window per day).
-- **2026-11-08:** a Muhurat Sunday, times to be announced by NSE.
+- **2026-11-08:** a Muhurat Sunday, 14:20-15:30.
+- **All `end` times were compared with NSE's circulars and broker notices on 27 Dec 2026.** One differs: 2015-11-11 has 18:46, the market closed at
+  18:45; it cuts no stored bar and stays.
 
 ## Loader (`backfill/equity/special_sessions.py`)
 - `load_special_sessions(folder=None)` returns every row sorted by date (`date` as `datetime.date`, the rest as text).

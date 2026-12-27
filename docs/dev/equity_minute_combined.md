@@ -72,18 +72,20 @@ not change. The guard uses the same rule, numbers and formulas for a **traded** 
   row with volume > 0 and the highest volume, taken from the `sm.history` rows `day_sources` already read (no second
   year-file read; the same pick as `audit_prices.read_last`);
 - `close_off = min(|close / bhav_close - 1|, |close / bhav_last - 1|)`;
-  `hl_off = max(|high / bhav_high - 1|, |low / bhav_low - 1|)`;
+  `hl_off = max(|high / bhav_high - 1|, |low / bhav_low - 1|)`; a bhavcopy price of 0 counts as missing (P324);
 - `close_off > 0.05` -> skipped, list CLOSE, reason `PRICE_OFF_CLOSE`; else `hl_off > 0.20` -> skipped, list HIGHLOW,
   reason `PRICE_OFF_HIGHLOW`; else the day is good. A missing price (NaN) never makes a day bad by itself. A
   `days.parquet` without the needed columns is not checked (never an error). NO_BHAV_ROW days (`include_no_trade=True`)
   and DHAN days are not checked (Dhan has its own check, `DHAN_PRICE_OFF`).
-- **Two passes.** The rule above on the stored day values (= the audit's list) only gives the **suspect** days. Each of
+- **Two passes.** The rule above on the stored day values (= the audit's list; a missing stored `bhav_high` / `bhav_low`
+  is taken from the bhavcopy row, P323) only gives the **suspect** days. Each of
   them is judged again on the bars `load_minute_best` really gives (zero-price and minus-volume bars dropped, regular
   hours, a special session's `end`), with a missing stored bhavcopy price taken from the bhavcopy row. Only a day that is
   off there too is skipped. The stored values also count bars the loader drops: GILLANDERS 2018-12-14 (1 zero-price bar
   in 109, stored low 0) and DHANI 2023-08-16 (a 420.0 bar outside the session) are good days. On 27 Dec 2026 the audit
   listed 2,009 days: 93 of them have a zero-price bar and 23 more are good on their loaded bars. The `loaded_*` values in
   `attrs["guard"]` are those of the loaded bars. A suspect day without any loaded bar is not skipped.
+  The bars judged are the default ones, also when the caller asks for `clean=False` or `regular_hours=False`.
 - A skipped day gets `source` NONE, `reason` `PRICE_OFF_CLOSE` / `PRICE_OFF_HIGHLOW`, `day_flags` `""`; every other
   column stays. No fallback to another source: the day is left out. `DAY_COLUMNS` does not change.
 - `day_sources(..., guard=True)` and `load_minute_best(..., guard=True)` (new keyword, last): `guard=False` is the
@@ -109,6 +111,11 @@ not change. The guard uses the same rule, numbers and formulas for a **traded** 
    A calendar day without `end` is as today. Only with `regular_hours=True` (`regular_hours=False` keeps every bar).
    `minute_combined.Context` keeps `special` ({date: kind}) and adds `special_end` ({date: minutes}); a hand-made
    context without the field still works (no end cut).
+
+## Joining several stocks (P320)
+`pd.concat([load_minute_best(a), load_minute_best(b)])` works; the joined table has no `attrs`, so read each stock's
+`attrs` first. `attrs["days"]` and `attrs["guard"]` are `AttrsTable`s: normal DataFrames, but `==` between two whole tables
+is one True / False (use `.eq()` or `.equals()` to compare values).
 
 ## API
 - **`day_sources(key, start=None, end=None, folder=None, context=None, guard=True)`** returns one row per day
