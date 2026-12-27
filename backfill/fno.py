@@ -274,6 +274,24 @@ def holidays_logged(data_root, underlying, source="kite"):
     return days
 
 
+def _complete_days(data_root, underlying, source, days):
+    """The days of days that are a complete saved day: summary.csv written and no progress row other than DONE.
+    Creates nothing on disk."""
+    root = fno_root(data_root, underlying, source)
+    folders = day_folders(root)
+    done = {d for d in days if d in folders and os.path.exists(os.path.join(root, folders[d], "summary.csv"))}
+    if not done:
+        return set()
+    if not os.path.exists(os.path.join(data_root, "progress.sqlite")):
+        return done
+    db = open_db(data_root)
+    try:
+        return {d for d in done if db.execute("SELECT COUNT(*) FROM chunks WHERE run = ? AND status != 'DONE'",
+                                              (run_key(underlying, d, source),)).fetchone()[0] == 0}
+    finally:
+        db.close()
+
+
 def missing_dates(data_root, underlying, window, now=None, source="kite"):
     """Dates in the window without a complete day (summary.csv written and every contract DONE),
     skipping logged holidays and today before ready_at(). Creates nothing on disk."""
@@ -284,17 +302,34 @@ def missing_dates(data_root, underlying, window, now=None, source="kite"):
         if d not in skip and not _too_early_of(d, now, special):
             out.append(d)
         d += timedelta(days=1)
-    root = fno_root(data_root, underlying, source)
-    folders = day_folders(root)
-    done = [d for d in out if d in folders and os.path.exists(os.path.join(root, folders[d], "summary.csv"))]
-    if done:
-        db = open_db(data_root)
-        try:
-            done = {d for d in done if db.execute("SELECT COUNT(*) FROM chunks WHERE run = ? AND status != 'DONE'",
-                                                  (run_key(underlying, d, source),)).fetchone()[0] == 0}
-        finally:
-            db.close()
+    done = _complete_days(data_root, underlying, source, out)
     return [d for d in out if d not in done]
+
+
+def refused_without_times(days, now=None):
+    """The days of days that too_early() refuses because their times are blank in the special-sessions list: not
+    later than now's date (IST). An unreadable list gives []."""
+    special, _ = _special_sessions()
+    today = today_ist(now)
+    return [d for d in days if d <= today and d in (special or {}) and not all(special[d][1:3])]
+
+
+def days_without_times(data_root, underlying, window, now=None, source="kite"):
+    """Sorted dates of the window (both ends included) not later than now's date (IST) that are in the
+    special-sessions list with a blank start or end, are not a logged holiday and are not a complete saved
+    day (summary.csv and no progress row other than DONE). Creates nothing on disk; an unreadable list gives []."""
+    skip = holidays_logged(data_root, underlying, source)
+    out = [d for d in refused_without_times(range_dates(window.min_date, window.max_date), now) if d not in skip]
+    done = _complete_days(data_root, underlying, source, out)
+    return [d for d in out if d not in done]
+
+
+def without_times_note(days):
+    """One sentence naming the days skipped because NSE's times are missing, or "" for no days."""
+    if not days:
+        return ""
+    return (f"Not saved: {', '.join(map(str, days))}, because NSE's times are missing in "
+            "manual_special_sessions.csv. Add the times, then download again.")
 
 
 def range_dates(d_from, d_to):
@@ -1543,18 +1578,27 @@ def run_missing(api_key, access_token, data_root, speed, underlying="NIFTY", log
         bad = [d for d in picked if window_error(d, window)]
         if bad:
             return stop_with(echo, "outside_window", window_error(bad[0], window))
+        skipped = [d for d in refused_without_times(picked) if d not in skip]
         dates = [d for d in picked if d not in skip and not too_early(d)]
         kind = "Range"
     else:
         dates = missing_dates(data_root, underlying, window, source=source)
+        skipped = days_without_times(data_root, underlying, window, source=source)
         kind = "Missing"
+    note = without_times_note(skipped)
     if not dates:
+        if note:
+            echo(note)
+            job_update(state="finished", message=note)
+            return "too_early"
         msg = ("Nothing to download: every picked day is a holiday or not ready yet." if kind == "Range"
                else f"Nothing missing: every day from {window.min_date} to {window.max_date} is saved or a holiday.")
         echo(msg)
         job_update(state="finished", message=msg)
         return "finished"
     echo(f"{kind} days: {', '.join(map(str, dates))}")
+    if note:
+        echo(note)
     results = {}
     for n, d in enumerate(dates, 1):
         if STOP.is_set():
@@ -1572,8 +1616,12 @@ def run_missing(api_key, access_token, data_root, speed, underlying="NIFTY", log
     msg = (f"{kind} days done: {saved} saved, {hol} holiday/weekend"
            + (f"; not started (bhavcopy not published yet): {', '.join(waiting)}" if waiting else "")
            + (f"; failed contracts on {', '.join(bad)} (run again to retry)." if bad else "."))
+    if note:
+        msg = f"{msg} {note}"
     echo(msg)
     job_update(state="finished", message=msg)
+    if skipped and kind == "Missing" and not bad and not waiting:
+        return "too_early"      # a day of --missing is still not saved: CLI exit 1
     return "finished_failures" if bad else "no_bhav" if waiting else "finished"   # a day that waited: CLI exit 1
 
 

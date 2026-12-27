@@ -656,6 +656,7 @@
           : `Earliest date available is ${long(parse(win.min_date))}. Contracts that expired on ${long(parse(win.previous_expiry))} are no longer served by ${B.name}.`)
       : early ? `Candles for today can be downloaded after ${F.ready_at} IST.` : "";
     const missing = win ? win.missing : [];
+    const withoutTimes = win ? (win.without_times || []) : [];
     const saved = !!runDate && folderOk && days.some(d => d.date === runDate);   // the day has a summary.csv
 
     // which: "date", "missing" or "refetch" (every contract of the saved day without a file, keep zero-volume ON)
@@ -788,9 +789,11 @@
       ${win && html`<div className="actions" style=${{ marginTop: 10 }}>
         <button type="button" className="btn btn-ghost btn-block" disabled=${!missing.length || running || !!busy || !folderOk} onClick=${() => start("missing")}>
           ${busy === "missing" ? html`<span className="spinner"></span> Starting` : missing.length
-            ? `Download all missing days (${missing.length}): ${missing.map(d => short(parse(d))).join(", ")}` : "No missing days"}
+            ? `Download all missing days (${missing.length}): ${missing.map(d => short(parse(d))).join(", ")}`
+            : withoutTimes.length ? `Not saved: ${withoutTimes.join(", ")} (times missing)` : "No missing days"}
         </button>
       </div>`}
+      ${win && withoutTimes.length > 0 && html`<div className="hint">Not saved: ${withoutTimes.join(", ")}, because NSE's times are missing in manual_special_sessions.csv. Add the times, then download again.</div>`}
       ${saved && html`<div className="actions" style=${{ marginTop: 10 }}>
         <button type="button" className="btn btn-ghost btn-block" disabled=${!keepZero || !!note || running || !!busy}
                 title=${keepZero ? "Request every contract of this day that has no file again; contracts with a file are skipped. The bhavcopy check runs again if it is saved."

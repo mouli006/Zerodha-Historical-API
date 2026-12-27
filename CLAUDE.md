@@ -16,6 +16,7 @@ A local Flask app ("Kite Backfill", one machine) that:
 - Write files atomically (temp file, then replace); a stopped run must never leave a half file.
 - One lock per data root (`.lock`, OS lock, dropped when the process dies); never PID files.
 - No cron, scheduled tasks or alerts: every job and check is started by hand.
+- Never write or change a file named next_* (.ps1 or .md): only the web chat writes them.
 - Anything that moves or deletes data: dry run first, show it, wait for the user's OK, then `--apply`.
 - Never delete user data: archive instead (`fno_store.py clear` moves to an archive; duplicates are never replaced).
 - Work on a branch; never push unless asked. Never stage `.env` or any value from it; never print or log a token or secret.

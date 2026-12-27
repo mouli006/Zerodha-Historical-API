@@ -194,10 +194,12 @@ def fno_window_route():
     w, err = fno_window(folder, underlying, token)
     if err:
         return jsonify({"error": err})
+    skipped = [d.isoformat() for d in fno.days_without_times(folder, underlying, w, source=SOURCE)]
     return jsonify({"min_date": w.min_date.isoformat(), "max_date": w.max_date.isoformat(),
                     "current_expiry": w.current_expiry.isoformat(), "previous_expiry": w.previous_expiry.isoformat(),
                     "estimated": w.estimated, "today_is_expiry": w.current_expiry == w.max_date,
                     "missing": [d.isoformat() for d in fno.missing_dates(folder, underlying, w, source=SOURCE)],
+                    **({"without_times": skipped} if skipped else {}),
                     "days": fno_days.day_summary(fno.fno_root(folder, underlying, SOURCE))})
 
 
@@ -268,6 +270,9 @@ def fno_start():
     if missing:
         days = fno.missing_dates(folder, underlying, w, source=SOURCE)
         if not days:
+            skipped = fno.days_without_times(folder, underlying, w, source=SOURCE)
+            if skipped:
+                return fail(fno.without_times_note(skipped))
             return fail(f"Nothing missing: every day from {w.min_date} to {w.max_date} is saved or a holiday.")
     elif dates:
         days = dates

@@ -140,7 +140,12 @@ Rows (22):
   candles `holiday()` still returns `"holiday"` and removes the folder this run made, but writes no `holidays.log`
   line (the day is asked again next run). A special day without `start` / `end` is refused by `too_early()` on the
   day itself and later (nothing saved, no holiday logged): `missing_dates` leaves it out and a picked range skips
-  it. `fno_expiry.page_info` adds one yellow banner line per such day from 10 days before to 10 days after today (red
+  it. `days_without_times()` names those window days (up to today, not a logged holiday, not a complete saved day)
+  and `without_times_note()` turns them into one sentence (`Not saved: 2027-10-29, because NSE's times are missing
+  in manual_special_sessions.csv. Add the times, then download again.`); `run_missing` logs it (returning
+  `too_early`, CLI exit 1, when `--missing` skipped a day), the pages show it (`without_times` in the window answer only when there is such a day, a hint
+  under the missing-days button) and `fno_import.missing_report` names the days instead of "no day of the window is
+  missing". `fno_expiry.page_info` adds one yellow banner line per such day from 10 days before to 10 days after today (red
   stays red). An unreadable list (a typing
   mistake in a time) means ordinary hours, one line in the download's `run.log`, and no `holidays.log` line for a day
   without candles: it is asked again when the list is right.

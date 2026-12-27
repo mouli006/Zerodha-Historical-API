@@ -222,19 +222,24 @@ def missing_report(underlying, window, holidays, have, log, now=None):
     log(f"{underlying} download window today ({fno.today_ist()}, IST): {window.min_date} to {window.max_date}"
         + (" (start estimated)" if window.estimated else "") + ".")
     every = [d for d in fno.range_dates(window.min_date, window.max_date) if not fno.too_early(d, now)]
+    refused = fno.refused_without_times(fno.range_dates(window.min_date, window.max_date), now)
     extra = "" if underlying == "NIFTY" else f" --underlying {underlying}"
     for source in SOURCES:
         cand = [d for d in every if d not in holidays.get(source, set())]
         w, wo = have.get((source, "with"), set()), have.get((source, "without"), set())
         miss = [d for d in cand if d not in w and d not in wo]
         only_without = [d for d in cand if d in w and d not in wo]
+        skipped = [d for d in refused if d not in holidays.get(source, set()) and d not in w and d not in wo]
+        note = fno.without_times_note(skipped)
         label = fno.BROKER[source]
         if miss:
             log(f"{label}: missing {', '.join(map(str, miss))}. Download with:")
             log(f"  python nifty_daily.py --missing{extra}{' --source dhan' if source == 'dhan' else ''} --keep-zero-volume")
             log("  (the without-zero-volume copy is made after each day when that setting is on)")
-        else:
+        elif not note:
             log(f"{label}: no day of the window is missing.")
+        if note:
+            log(f"{label}: {note}")
         if only_without:
             log(f"{label}: the without store lacks {', '.join(map(str, only_without))}: "
                 f"python fno_store.py derive-without --source {source} --underlying {underlying} --apply")
@@ -536,6 +541,8 @@ def run_import(src, underlying, env, home, archive, live, old, locks, apply, yes
         if window is not None:   # fno.missing_dates: summary.csv and no non-DONE progress row
             every = set(fno.range_dates(window.min_date, window.max_date))
             have = {k: every - set(fno.missing_dates(fno_raw_dir(k[0], k[1], env), underlying, window, source=k[0]))
+                             - set(fno.days_without_times(fno_raw_dir(k[0], k[1], env), underlying, window,
+                                                          source=k[0]))
                     for k in live}
         missing_report(underlying, window, holidays_of([(r, k[0]) for k, r in live.items()], underlying), have, log)
     write_report(archive, command, copied, results, error, pub_code)
