@@ -143,7 +143,7 @@ Rows (22):
   it. `days_without_times()` names those window days (up to today, not a logged holiday, not a complete saved day)
   and `without_times_note()` turns them into one sentence (`Not saved: 2027-10-29, because NSE's times are missing
   in manual_special_sessions.csv. Add the times, then download again.`); `run_missing` logs it (returning
-  `too_early`, CLI exit 1, when `--missing` skipped a day), the pages show it (`without_times` in the window answer only when there is such a day, a hint
+  `too_early`, CLI exit 1, when `--missing` skipped a day and nothing failed or waits, or when a range had only such days), the pages show it (`without_times` in the window answer only when there is such a day, a hint
   under the missing-days button) and `fno_import.missing_report` names the days instead of "no day of the window is
   missing". `fno_expiry.page_info` adds one yellow banner line per such day from 10 days before to 10 days after today (red
   stays red). An unreadable list (a typing

@@ -240,6 +240,22 @@ def test_range_does_not_name_a_day_that_is_saved_complete(monkeypatch, tmp_path,
     assert FakeKite.calls == []
 
 
+@pytest.mark.parametrize("blank", [False, True])
+def test_range_with_two_folders_of_one_day_ends_as_error(monkeypatch, tmp_path, fake_kite, blank):  # noqa: F811
+    set_repo(monkeypatch, tmp_path, [srow(RUN_DATE, start="", end="")] if blank else [])
+    use_window(monkeypatch, date(2026, 10, 9), RUN_DATE)
+    set_now(monkeypatch, RUN_DATE, (20, 0))
+    for name in ("2026-10-09", "2026-10-09_exp-2026-10-13_noZeroVol_dl-2026-10-09_1600"):
+        (tmp_path / "NIFTY_FnO_1min" / name).mkdir(parents=True)
+    with pytest.raises(fno.DayFolderError):
+        fno.day_folders(str(tmp_path / "NIFTY_FnO_1min"))
+    assert job_begin(**fno.job_fields("NIFTY", None, str(tmp_path), 1000, label="range"))
+    st = fno.run_missing("key", ACCESS, str(tmp_path), 1000, log=lambda m: None, dates=[date(2026, 10, 9), RUN_DATE])
+    assert st == "error"
+    assert JOB["state"] == "stopped" and "More than one folder for the same trading day" in JOB["message"]
+    assert FakeKite.calls == []
+
+
 # (7) without skipped days all messages and return values as today ------------------------------------
 
 def test_run_missing_without_skipped_days_is_as_today(monkeypatch, tmp_path, fake_kite):  # noqa: F811

@@ -1581,8 +1581,12 @@ def run_missing(api_key, access_token, data_root, speed, underlying="NIFTY", log
         if bad:
             return stop_with(echo, "outside_window", window_error(bad[0], window))
         skipped = [d for d in refused_without_times(picked) if d not in skip]
-        saved_before = _complete_days(data_root, underlying, source, skipped)
-        skipped = [d for d in skipped if d not in saved_before]
+        if skipped:
+            try:
+                saved_before = _complete_days(data_root, underlying, source, skipped)
+            except DayFolderError as e:     # two folders of one day: the job ends as run_daily ends it
+                return stop_with(echo, "error", str(e))
+            skipped = [d for d in skipped if d not in saved_before]
         dates = [d for d in picked if d not in skip and not too_early(d)]
         kind = "Range"
     else:
