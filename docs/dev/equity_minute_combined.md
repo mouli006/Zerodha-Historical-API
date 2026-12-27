@@ -77,13 +77,21 @@ not change. The guard uses the same rule, numbers and formulas for a **traded** 
   reason `PRICE_OFF_HIGHLOW`; else the day is good. A missing price (NaN) never makes a day bad by itself. A
   `days.parquet` without the needed columns is not checked (never an error). NO_BHAV_ROW days (`include_no_trade=True`)
   and DHAN days are not checked (Dhan has its own check, `DHAN_PRICE_OFF`).
+- **Two passes.** The rule above on the stored day values (= the audit's list) only gives the **suspect** days. Each of
+  them is judged again on the bars `load_minute_best` really gives (zero-price and minus-volume bars dropped, regular
+  hours, a special session's `end`), with a missing stored bhavcopy price taken from the bhavcopy row. Only a day that is
+  off there too is skipped. The stored values also count bars the loader drops: GILLANDERS 2018-12-14 (1 zero-price bar
+  in 109, stored low 0) and DHANI 2023-08-16 (a 420.0 bar outside the session) are good days. On 27 Dec 2026 the audit
+  listed 2,009 days: 93 of them have a zero-price bar and 23 more are good on their loaded bars. The `loaded_*` values in
+  `attrs["guard"]` are those of the loaded bars. A suspect day without any loaded bar is not skipped.
 - A skipped day gets `source` NONE, `reason` `PRICE_OFF_CLOSE` / `PRICE_OFF_HIGHLOW`, `day_flags` `""`; every other
   column stays. No fallback to another source: the day is left out. `DAY_COLUMNS` does not change.
 - `day_sources(..., guard=True)` and `load_minute_best(..., guard=True)` (new keyword, last): `guard=False` is the
   rule without the guard. `attrs["guard"]` of both results: the skipped days, columns `date, source, list,
   loaded_close, loaded_high, loaded_low, bhav_close, bhav_last, bhav_high, bhav_low, close_off_pct, hl_off_pct`
-  (`source` = the source it would have had; percentages rounded to 2 as in the audit); empty with these columns when
-  nothing is skipped or `guard=False`.
+  (`source` = the source it would have had; percentages rounded to 2 as in the audit); empty when nothing is skipped or
+  `guard=False`. In `day_sources` it is a list of dicts (so `pd.concat` of two day tables works), in `load_minute_best`
+  a DataFrame.
 - When every day is left out, `NoMinuteData` is raised as today and its text says how many days the price guard left
   out.
 - **Not guarded on purpose:** `decide`, `stock_sources` and `report` stay without the guard. The audit and the report
@@ -136,7 +144,7 @@ not change. The guard uses the same rule, numbers and formulas for a **traded** 
   (`icici_mixed_days`). With `guard=True` (day_sources) also `kind, ratio, kite_multiplier, kite_difference,
   minute_scale, minute_open, minute_high, minute_low, minute_close, bhav_close, bhav_high, bhav_low` of the Kite
   days.parquet and `icici_scale, minute_open, minute_high, minute_low, minute_close, bhav_close, bhav_high, bhav_low`
-  of the ICICI days.parquet (a file without them is not checked). A missing Dhan folder or file gives `dhan=None`
+  of the ICICI days.parquet (a file without them is not checked), and the year files of the suspect days. A missing Dhan folder or file gives `dhan=None`
   (never an error, no folder is created). The stored `our_factor` and `*_off_pct` are never read.
 - **Examples:**
   - `day_sources("TIL", "2018-11-07", "2018-11-07")`: KITE, flag DAY_EMPTY;

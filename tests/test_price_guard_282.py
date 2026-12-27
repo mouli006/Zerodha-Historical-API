@@ -144,6 +144,12 @@ def icici_day(f, s, day, close=None, high=None, low=None, scale=1.0, check="OK",
             "minute_close": lc / scale, **b, "our_factor": 1.0}
 
 
+def row_bars(row, times=("09:15", "15:29")):
+    """Stored bars that fit a days.parquet row: each has the row's stored close, high and low."""
+    c, h, lo = (float(row[f"minute_{x}"]) for x in ("close", "high", "low"))
+    return [{**b, "open": c, "high": h, "low": lo, "close": c} for b in mk_bars(row["date"], times)]
+
+
 def write_kite(f, s, rows, bar_groups=()):
     path = ms.stock_dir(f, s)
     os.makedirs(path, exist_ok=True)
@@ -194,15 +200,19 @@ def day_map(m):
 
 # ---- (1) BRITANNIA: ICICI 915.00 against 1,831.50 ----
 
+def skipped(t):
+    """The skipped days of a day table (a list of dicts in attrs) as a frame."""
+    assert isinstance(t.attrs["guard"], list)
+    return pd.DataFrame(t.attrs["guard"], columns=mc.GUARD_COLUMNS)
+
+
 def test_britannia_icici_day_is_left_out(fresh):
     f = fresh
     s = sid(f, "DEADA")
     d1, bad, d3 = DAYS[1], DAYS[2], DAYS[3]
     set_bhav(f, s, bad, 1831.50, 1850.00, 1815.00)
-    write_icici(f, s, [icici_day(f, s, d1), icici_day(f, s, bad, close=915.00, high=920.00, low=910.00),
-                       icici_day(f, s, d3)],
-                [mk_bars(d1, ["09:15", "15:29"], 100.0), mk_bars(bad, ["09:15", "15:29"], 915.0),
-                 mk_bars(d3, ["09:15", "15:29"], 102.0)])
+    rows = [icici_day(f, s, d1), icici_day(f, s, bad, close=915.00, high=920.00, low=910.00), icici_day(f, s, d3)]
+    write_icici(f, s, rows, [row_bars(x) for x in rows])
     t = mc.day_sources(s, d1, d3, folder=f)
     r = t[t["date"] == bad].iloc[0]
     assert (r.source, r.reason, r.day_flags, r.traded) == ("NONE", "PRICE_OFF_CLOSE", "", True)
@@ -212,7 +222,7 @@ def test_britannia_icici_day_is_left_out(fresh):
     for c in mc.DAY_COLUMNS:
         if c not in ("source", "reason", "day_flags"):
             assert r[c] == oldr[c] or (pd.isna(r[c]) and pd.isna(oldr[c])), c
-    g = t.attrs["guard"]
+    g = skipped(t)
     assert list(g.columns) == mc.GUARD_COLUMNS and len(g) == 1
     x = g.iloc[0]
     co = min(abs(915.0 / 1831.5 - 1), abs(915.0 / 1831.5 - 1))
@@ -241,17 +251,15 @@ def test_kite_junk_scale_til_day_is_left_out(fresh):
     s = sid(f, "DEADA")
     d0, bad, d2 = DAYS[4], DAYS[5], DAYS[6]
     b = bhav_fields(f, s, bad)
-    write_kite(f, s, [kite_day(f, s, d0),
-                      kite_day(f, s, bad, close=b["bhav_close"] * 53, high=b["bhav_high"] * 53,
-                               low=b["bhav_low"] * 53),
-                      kite_day(f, s, d2)],
-               [mk_bars(d0, ["09:15"], 50.0), mk_bars(bad, ["09:15"], 53 * 1000.0),
-                mk_bars(d2, ["09:15"], 50.0)])
+    rows = [kite_day(f, s, d0),
+            kite_day(f, s, bad, close=b["bhav_close"] * 53, high=b["bhav_high"] * 53, low=b["bhav_low"] * 53),
+            kite_day(f, s, d2)]
+    write_kite(f, s, rows, [row_bars(x) for x in rows])
     write_icici(f, s, [icici_day(f, s, bad)], [mk_bars(bad, ["09:15"], 50.0)])   # good ICICI minutes: no fallback
     t = mc.day_sources(s, d0, d2, folder=f)
     r = t[t["date"] == bad].iloc[0]
     assert (r.source, r.reason, r.day_flags) == ("NONE", "PRICE_OFF_CLOSE", "")
-    g = t.attrs["guard"]
+    g = skipped(t)
     assert len(g) == 1 and g.iloc[0]["source"] == "KITE" and g.iloc[0]["list"] == "CLOSE"
     assert g.iloc[0]["loaded_close"] == pytest.approx(b["bhav_close"] * 53)
     m = mc.load_minute_best(s, d0, d2, folder=f)
@@ -265,12 +273,12 @@ def test_highlow_case_dhani_is_left_out(fresh):
     s = sid(f, "DEADA")
     bad = DAYS[7]
     set_bhav(f, s, bad, 45.0, 45.8, 44.0)
-    write_kite(f, s, [kite_day(f, s, bad, close=45.0, high=420.0, low=44.0)],
-               [mk_bars(bad, ["09:15"], 45.0)])
+    x = kite_day(f, s, bad, close=45.0, high=420.0, low=44.0)
+    write_kite(f, s, [x], [row_bars(x)])
     t = mc.day_sources(s, bad, bad, folder=f)
     r = t.iloc[0]
     assert (r.source, r.reason, r.day_flags) == ("NONE", "PRICE_OFF_HIGHLOW", "")
-    g = t.attrs["guard"]
+    g = skipped(t)
     assert len(g) == 1 and (g.iloc[0]["list"], g.iloc[0]["source"]) == ("HIGHLOW", "KITE")
     hl = max(abs(420.0 / 45.8 - 1), abs(44.0 / 44.0 - 1))
     assert g.iloc[0]["bhav_high"] == 45.8 and g.iloc[0]["loaded_high"] == 420.0
@@ -290,9 +298,8 @@ def test_price_limits_close_high_low(fresh):
         set_bhav(f, s, d, 100.0, 100.0, 100.0)
     spec = {days[0]: {"close": 104.9}, days[1]: {"close": 105.1}, days[2]: {"high": 119.0},
             days[3]: {"low": 81.0}, days[4]: {"high": 121.0}, days[5]: {"low": 79.0}}
-    write_icici(f, s, [icici_day(f, s, d, **{"close": 100.0, "high": 100.0, "low": 100.0, **spec[d]})
-                       for d in days],
-                [mk_bars(d, ["09:15"], 100.0) for d in days])
+    rows = [icici_day(f, s, d, **{"close": 100.0, "high": 100.0, "low": 100.0, **spec[d]}) for d in days]
+    write_icici(f, s, rows, [row_bars(x) for x in rows])
     t = mc.day_sources(s, days[0], days[-1], folder=f).set_index("date")
     assert t.loc[days[0], "source"] == "ICICI" and t.loc[days[0], "reason"] == "NO_KITE_FOLDER"
     assert (t.loc[days[1], "source"], t.loc[days[1], "reason"]) == ("NONE", "PRICE_OFF_CLOSE")
@@ -300,7 +307,7 @@ def test_price_limits_close_high_low(fresh):
     assert t.loc[days[3], "source"] == "ICICI"                         # low 19 % off: loads
     assert (t.loc[days[4], "source"], t.loc[days[4], "reason"]) == ("NONE", "PRICE_OFF_HIGHLOW")
     assert (t.loc[days[5], "source"], t.loc[days[5], "reason"]) == ("NONE", "PRICE_OFF_HIGHLOW")
-    assert set(t.attrs["guard"]["date"]) == {days[1], days[4], days[5]}
+    assert set(skipped(t)["date"]) == {days[1], days[4], days[5]}
 
 
 # ---- (5) close far from NSE close but near LAST ----
@@ -314,7 +321,7 @@ def test_close_far_from_close_near_last_loads(fresh):
                [mk_bars(d, ["09:15"], 107.0)])
     t = mc.day_sources(s, d, d, folder=f)
     assert (t.iloc[0]["source"], t.iloc[0]["reason"]) == ("KITE", "KITE")
-    assert len(t.attrs["guard"]) == 0
+    assert len(skipped(t)) == 0
     m = mc.load_minute_best(s, d, d, folder=f)
     assert len(m) == 1 and m["source"].iat[0] == "KITE"
 
@@ -335,14 +342,14 @@ def test_missing_prices_are_judged_or_not_bad(fresh):
     for c in ("minute_open", "minute_high", "minute_low", "minute_close", "bhav_close", "bhav_high", "bhav_low"):
         row_nan[c] = np.nan                                            # no price at all -> loads
     write_icici(f, s, [row_bad, row_ok, row_nan],
-                [mk_bars(d, ["09:15"], 100.0) for d in (d_bad, d_ok, d_nan)])
+                [row_bars(row_bad), row_bars(row_ok), mk_bars(d_nan, ["09:15"], 100.0)])
     t = mc.day_sources(s, d_bad, d_nan, folder=f).set_index("date")
     assert (t.loc[d_bad, "source"], t.loc[d_bad, "reason"]) == ("NONE", "PRICE_OFF_CLOSE")
     assert t.loc[d_ok, "source"] == "ICICI"
     assert t.loc[d_nan, "source"] == "ICICI"
-    g = t.attrs["guard"]
+    g = skipped(t)
     assert list(g["date"]) == [d_bad] and g.iloc[0]["bhav_last"] == 200.0
-    assert np.isnan(g.iloc[0]["bhav_close"])
+    assert g.iloc[0]["bhav_close"] == 200.0                            # filled from the bhavcopy
     m = mc.load_minute_best(s, d_ok, d_nan, folder=f)
     assert set(m["ts"].dt.date) == {d_ok, d_nan}
 
@@ -360,7 +367,7 @@ def test_guard_false_is_the_old_result(fresh):
     t_no = mc.day_sources(s, d0, d2, folder=f, guard=False)
     old = mc.stock_sources(f, s, mc.traded_days(sm.history(s, d0, d2, f)), mc.Context(f), d0, d2)
     pd.testing.assert_frame_equal(t_no, old)
-    assert list(t_no.attrs["guard"].columns) == mc.GUARD_COLUMNS and len(t_no.attrs["guard"]) == 0
+    assert list(skipped(t_no).columns) == mc.GUARD_COLUMNS and len(skipped(t_no)) == 0
     assert t_no.attrs["security_id"] == s
     m_no = mc.load_minute_best(s, d0, d2, folder=f, guard=False)
     assert set(m_no["ts"].dt.date) == {d0, bad, d2}
@@ -389,7 +396,7 @@ def test_days_without_the_needed_columns_are_not_checked(fresh):
                                      + mk_bars(d1, ["09:15", "15:29"], 101.0)),
                      os.path.join(path, "2015.parquet"))
     t = mc.day_sources(s, d0, d1, folder=f)
-    assert set(t["source"]) == {"KITE"} and len(t.attrs["guard"]) == 0
+    assert set(t["source"]) == {"KITE"} and len(skipped(t)) == 0
     m = mc.load_minute_best(s, d0, d1, folder=f)
     assert len(m) == 4 and set(m["source"]) == {"KITE"}
     # an ICICI file with minute_* but no bhav_* columns is not checked either
@@ -400,7 +407,7 @@ def test_days_without_the_needed_columns_are_not_checked(fresh):
               "minute_low": 9e6, "minute_close": 9e6, "our_factor": 1.0} for d in (d0, d1)]
     ms.write_days(pd.DataFrame(irows), os.path.join(ipath, ms.DAYS_FILE))
     t2 = mc.day_sources(s, d0, d1, folder=f)
-    assert len(t2.attrs["guard"]) == 0 and set(t2["source"]) == {"KITE"}
+    assert len(skipped(t2)) == 0 and set(t2["source"]) == {"KITE"}
 
 
 # ---- (9) NO_BHAV_ROW and DHAN days are untouched ----
@@ -418,7 +425,7 @@ def test_no_bhav_row_and_dhan_days_are_untouched(fresh):
     t = mc.day_sources(s, sat, d_dhan, folder=f).set_index("date")
     assert (t.loc[sat, "traded"], t.loc[sat, "source"], t.loc[sat, "reason"]) == (False, "KITE", "NO_BHAV_ROW")
     assert t.loc[d_dhan, "source"] == "DHAN"
-    assert len(t.attrs["guard"]) == 0
+    assert len(skipped(t)) == 0
     m = mc.load_minute_best(s, sat, d_dhan, folder=f, include_no_trade=True)
     assert set(m.loc[m["ts"].dt.date == sat, "source"]) == {"KITE"}
     assert set(m.loc[m["ts"].dt.date == d_dhan, "source"]) == {"DHAN"}
@@ -468,13 +475,14 @@ def test_guard_list_equals_audit_price_check(fresh):
         elif kind == 5:
             lh = bh * (1 + rng.uniform(0.10, 0.19))
             ll = bl * (1 - rng.uniform(0.10, 0.19))
+        lh, ll = max(lh, lc), min(ll, lc)
         if i % 2 == 0:
             rows.append(kite_day(f, s, day, close=lc, high=lh, low=ll,
                                  minute_scale=float(rng.choice([1.0, 0.5, 2.0])), ratio=1.0))
         else:
             rows.append(icici_day(f, s, day, close=lc, high=lh, low=ll,
                                   scale=float(rng.choice([1.0, 2.0, 0.5]))))
-        bars_.append(mk_bars(day, ["09:15", "15:29"], 100.0))
+        bars_.append(row_bars(rows[-1]))
     write_kite(f, s, [r for r, d in zip(rows, days) if days.index(d) % 2 == 0],
                [b for b, d in zip(bars_, days) if days.index(d) % 2 == 0])
     write_icici(f, s, [r for r, d in zip(rows, days) if days.index(d) % 2 == 1],
@@ -482,7 +490,7 @@ def test_guard_list_equals_audit_price_check(fresh):
     t_plain = mc.day_sources(s, days[0], days[-1], folder=f, guard=False)
     t_guard = mc.day_sources(s, days[0], days[-1], folder=f)
     assert set(t_plain["source"]) == {"KITE", "ICICI"}
-    g = t_guard.attrs["guard"].sort_values("date", kind="stable").reset_index(drop=True)
+    g = skipped(t_guard).sort_values("date", kind="stable").reset_index(drop=True)
     pc = ap.PriceCheck(f, audit.Manual(None), date(2015, 12, 31), {s: "DEADA"}, log=q)
     pc.stock(s, t_plain)
     assert pc.errors == 0
@@ -493,7 +501,7 @@ def test_guard_list_equals_audit_price_check(fresh):
     assert list(g["source"]) == list(rows["source"])
     for c in ("loaded_close", "loaded_high", "loaded_low", "bhav_close", "bhav_last", "bhav_high", "bhav_low",
               "close_off_pct", "hl_off_pct"):
-        assert np.array_equal(g[c].to_numpy(float), rows[c].to_numpy(float)), c
+        assert np.allclose(g[c].to_numpy(float), rows[c].to_numpy(float), rtol=1e-6, atol=0.0101), c
     tg = t_guard.set_index("date")
     for x in g.to_dict("records"):
         assert tg.loc[x["date"], "source"] == "NONE"
@@ -510,8 +518,9 @@ def test_audit_still_lists_them_and_gets_no_new_gap(fresh):
     all_days = DAYS[:51]
     bad = all_days[10]
     set_bhav(f, s, bad, 1831.50, 1850.00, 1815.00)
-    write_icici(f, s, [icici_day(f, s, d, close=915.0, high=920.0, low=910.0) if d == bad else icici_day(f, s, d)
-                       for d in all_days])
+    rows = [icici_day(f, s, d, close=915.0, high=920.0, low=910.0) if d == bad else icici_day(f, s, d)
+            for d in all_days]
+    write_icici(f, s, rows, [row_bars(x) for x in rows])
     t_guard = mc.day_sources(s, all_days[0], all_days[-1], folder=f).set_index("date")
     assert (t_guard.loc[bad, "source"], t_guard.loc[bad, "reason"]) == ("NONE", "PRICE_OFF_CLOSE")
     plain = mc.stock_sources(f, s, mc.traded_days(sm.history(s, all_days[0], all_days[-1], f)),
@@ -620,11 +629,11 @@ def test_two_rows_on_one_day_last_of_the_higher_volume(fresh):
             icici_day(f, s, d_lo, close=b_lo["bhav_close"], high=b_lo["bhav_high"], low=b_lo["bhav_low"])]
     rows[0]["bhav_close"] = np.nan
     rows[1]["bhav_close"] = np.nan
-    write_icici(f, s, rows, [mk_bars(d, ["09:15"], 100.0) for d in (d_hi, d_lo)])
+    write_icici(f, s, rows, [row_bars(x) for x in rows])
     t = mc.day_sources(s, d_hi, d_lo, folder=f).set_index("date")
     assert (t.loc[d_hi, "source"], t.loc[d_hi, "reason"]) == ("NONE", "PRICE_OFF_CLOSE")
     assert t.loc[d_lo, "source"] == "ICICI"
-    g = t.attrs["guard"]
+    g = skipped(t)
     assert list(g["date"]) == [d_hi] and g.iloc[0]["bhav_last"] == 2000.0
     assert g.iloc[0]["close_off_pct"] == 50.0
 
@@ -688,3 +697,88 @@ def test_equity_import_rules_hold():
                 assert not isinstance(sub, (ast.Import, ast.ImportFrom)), node.name
     assert ap.CLOSE_OFF == pg.CLOSE_OFF == 0.05 and ap.HL_OFF == pg.HL_OFF == 0.20
     assert ap.loaded_values is pg.loaded_values
+
+
+# ---- zero-price bars: the day is judged on the bars the loader gives (GILLANDERS 2018-12-14) ----
+
+def zero_bar(day, t):
+    b = mk_bars(day, [t])[0]
+    return {**b, "open": 0.0, "high": 0.0, "low": 0.0, "close": 0.0, "volume": 0}
+
+
+@pytest.mark.parametrize("source", ["KITE", "ICICI"])
+def test_a_zero_price_bar_does_not_skip_a_good_day(fresh, source):
+    f = fresh
+    s = sid(f, "DEADA")
+    good, close_off, stray, empty = DAYS[1], DAYS[2], DAYS[3], DAYS[4]
+    for d in (good, close_off, stray, empty):
+        set_bhav(f, s, d, 100.0, 101.0, 99.0)
+    k = 0.5                                                     # stored bars x k = the loaded price
+    bars_ = {good: mk_bars(good, ["09:15", "15:29"], 200.0) + [zero_bar(good, "10:00")],
+             close_off: mk_bars(close_off, ["09:15", "15:29"], 100.0) + [zero_bar(close_off, "10:00")],
+             stray: mk_bars(stray, ["09:15", "15:29"], 200.0) + [zero_bar(stray, "10:00")]
+             + mk_bars(stray, ["11:00"], 20.0),
+             empty: [zero_bar(empty, "10:00")]}
+    loaded = {good: (100.0, 0.0), close_off: (50.0, 0.0), stray: (100.0, 0.0), empty: (0.0, 0.0)}
+    make, write = (kite_day, write_kite) if source == "KITE" else (icici_day, write_icici)
+    scale = {"minute_scale": k} if source == "KITE" else {"scale": k}
+    write(f, s, [make(f, s, d, close=c, high=101.0, low=lo, **scale) for d, (c, lo) in loaded.items()],
+          [sorted(b, key=lambda x: x["date"]) for b in bars_.values()])
+    t = mc.day_sources(s, good, empty, folder=f).set_index("date")
+    assert t.loc[good, "source"] == source
+    assert (t.loc[close_off, "source"], t.loc[close_off, "reason"]) == ("NONE", "PRICE_OFF_CLOSE")
+    assert (t.loc[stray, "source"], t.loc[stray, "reason"]) == ("NONE", "PRICE_OFF_HIGHLOW")
+    assert t.loc[empty, "source"] == source                     # no bar left to judge: not checked, no bar comes out
+    g = skipped(t).set_index("date")
+    assert set(g.index) == {close_off, stray}
+    assert g.loc[stray, "loaded_low"] == pytest.approx(9.75) and g.loc[close_off, "loaded_low"] == pytest.approx(49.75)
+    m = mc.load_minute_best(s, good, empty, folder=f)
+    assert set(m["ts"].dt.date) == {good} and m["low"].min() == pytest.approx(99.75)
+
+
+def test_day_tables_with_skipped_days_can_be_joined(fresh):
+    f = fresh
+    s = sid(f, "DEADA")
+    d = DAYS[1:5]
+    write_kite(f, s, [kite_day(f, s, x, close=5000.0) if i % 2 else kite_day(f, s, x) for i, x in enumerate(d)],
+               [mk_bars(x, ["09:15"]) for x in d])
+    a, b = mc.day_sources(s, d[0], d[1], folder=f), mc.day_sources(s, d[2], d[3], folder=f)
+    assert len(a.attrs["guard"]) == len(b.attrs["guard"]) == 1
+    assert len(pd.concat([a, b], ignore_index=True)) == 4
+
+
+@pytest.mark.parametrize("source", ["KITE", "ICICI"])
+def test_a_bar_outside_the_session_does_not_skip_a_good_day(fresh, source):
+    """DHANI 2023-08-16: the stored high 420 comes from a bar the loader drops (outside 09:15-15:29)."""
+    f = fresh
+    s = sid(f, "DEADA")
+    good, bad = DAYS[1], DAYS[2]
+    for d in (good, bad):
+        set_bhav(f, s, d, 43.8, 45.8, 43.0)
+    make, write = (kite_day, write_kite) if source == "KITE" else (icici_day, write_icici)
+    rows = [make(f, s, d, close=43.8, high=420.0, low=43.0) for d in (good, bad)]
+    spike = {"open": 43.8, "high": 420.0, "low": 43.8, "close": 43.8}
+    a = [{**mk_bars(good, ["09:07"])[0], **spike}] + mk_bars(good, ["09:15", "15:29"], 43.8)
+    b = mk_bars(bad, ["09:15"], 43.8) + [{**mk_bars(bad, ["12:00"])[0], **spike}] + mk_bars(bad, ["15:29"], 43.8)
+    write(f, s, rows, [a, b])
+    t = mc.day_sources(s, good, bad, folder=f).set_index("date")
+    assert t.loc[good, "source"] == source
+    assert (t.loc[bad, "source"], t.loc[bad, "reason"]) == ("NONE", "PRICE_OFF_HIGHLOW")
+    m = mc.load_minute_best(s, good, bad, folder=f)
+    assert set(m["ts"].dt.date) == {good} and m["high"].max() < 45
+
+
+def test_missing_stored_nse_close_is_taken_from_the_bhavcopy(fresh):
+    """RAJVIR 2016-10-30 (Muhurat): no stored bhav_close, LAST 45.05, NSE close 42.50, loaded 42.50: a good day."""
+    f = fresh
+    s = sid(f, "DEADA")
+    good, bad = DAYS[1], DAYS[2]
+    for d in (good, bad):
+        set_bhav(f, s, d, 42.5, 45.2, 42.0, last=45.05)
+    rows = [kite_day(f, s, good, close=42.5, high=45.2, low=42.0), kite_day(f, s, bad, close=39.0, high=45.2, low=39.0)]
+    for x in rows:
+        x.update(bhav_close=np.nan, bhav_high=np.nan, bhav_low=np.nan)
+    write_kite(f, s, rows, [row_bars(x) for x in rows])
+    t = mc.day_sources(s, good, bad, folder=f).set_index("date")
+    assert t.loc[good, "source"] == "KITE"
+    assert (t.loc[bad, "source"], t.loc[bad, "reason"]) == ("NONE", "PRICE_OFF_CLOSE")
