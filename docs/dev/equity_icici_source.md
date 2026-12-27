@@ -318,13 +318,14 @@ bar after 17:00, so the bhav close from the late session lies outside the 09:15-
     store already had every day).
 
 ## Loader
-`icici_store.load_minute_icici(key, start=None, end=None, prices="raw"|"ours"|"icici", folder=None, clean=True)`:
+`icici_store.load_minute_icici(key, start=None, end=None, prices="raw"|"ours"|"icici", folder=None, clean=True, drop_negative_volume=False)`:
 - the key is an id or any symbol / ISIN ever used (`sm.lookup`; a name used by several companies is resolved at
   `start`);
 - `raw` = ICICI x icici_scale, volume x icici_volume_scale; `ours` = raw / our factor of the day, volume x it;
   `icici` = the stored values unchanged;
 - returns the columns `ts, open, high, low, close, volume, security_id, symbol, source` ("ICICI");
 - `clean=True` runs `clean_bars` first (`attrs["clean"]`);
+- `drop_negative_volume=True` (#282) drops a bar with a negative volume before `clean_bars` and counts it in `attrs["negative_volume_dropped"]` (0 when none; the default False keeps today's behaviour);
 - `NoMinuteData` when nothing is stored.
 
 `minute_store.load_minute` (Kite) is unchanged.

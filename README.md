@@ -822,11 +822,18 @@ python icici_minute.py checks --rederive        # the stored days' checks derive
 
 ## Kite + ICICI + Dhan minutes together
 `load_minute_best` gives one stock's 1-minute bars from Kite, ICICI and Dhan together, each day from exactly one source:
-- Kite whenever Kite has minutes for the day, even when Kite's day candle is missing (DAY_EMPTY) or the day is short;
+- Kite whenever Kite has minutes for the day, even when Kite's day candle is missing (DAY_EMPTY) or the day is short,
+  unless the price guard leaves the day out;
 - otherwise ICICI;
 - otherwise Dhan, when its day is usable (prices within 5 % of the bhavcopy LAST and 20 % of its high / low; a Dhan
   day adjusted for a later bonus, for example, is refused);
 - otherwise nothing, with a reason.
+
+The **price guard** (`guard=True`, the default) leaves out a Kite or ICICI day whose loaded close is more than 5 % off
+the bhavcopy close and LAST, or, with the close within 5 %, whose high or low is more than 20 % off: the day becomes
+`NONE` with reason `PRICE_OFF_CLOSE` or `PRICE_OFF_HIGHLOW`, with no fallback to another source (`guard=False` is the
+rule without the guard). With the guard, an ICICI bar with a negative volume is dropped too, and on a special-session
+day the calendar's `end` time cuts later bars.
 
 ```python
 from backfill.equity.minute_combined import day_sources, load_minute_best
@@ -835,7 +842,8 @@ days = day_sources("RELIANCE", "2016-01-01", "2016-01-31")        # per day: sou
 ```
 
 - Only days with a bhavcopy trade are returned (`include_no_trade=True` for the rest).
-- Bars outside 09:15-15:29 are dropped except on special-session days (`regular_hours=False` keeps them).
+- Bars outside 09:15-15:29 are dropped except on special-session days; on a special session with an `end` time, bars
+  at or after it are dropped too (`regular_hours=False` keeps them).
 - `prices="raw"` / `"ours"` work as in the existing loaders.
 - Do not load while a Kite update / fix, an ICICI download or a Dhan update is writing.
 

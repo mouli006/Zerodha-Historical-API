@@ -154,6 +154,7 @@ no F&O imports). Tests: `tests/test_audit_prices.py` (18). Runs with `equity`, i
 - **Measures:** close_off = min(|close / NSE close − 1|, |close / NSE LAST − 1|) (NSE close is a 30-minute average);
   hl_off = max(|high / NSE high − 1|, |low / NSE low − 1|).
 - **Lists:** CLOSE = close_off > 5 %; HIGHLOW = hl_off > 20 % with close_off ≤ 5 %; one report line counts close_off > 2 %.
+- **The loader leaves out these days (#282):** the combined loader's price guard (`price_guard.py`) uses the same rule and skips the days of `price_days.csv`; the audit still lists them and gets no new gap.
 - **Reasons** (first match wins; ratios tried = close / close, close / LAST, high / high, low / low; a target within 2 %
   of 1.0 is never used):
 

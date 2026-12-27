@@ -1,11 +1,11 @@
-# Combined Kite + ICICI + Dhan 1-minute loader (#31, P74, #260 part 2)
+# Combined Kite + ICICI + Dhan 1-minute loader (#31, P74, #260 part 2, #282)
 
 One loader over the three minute stores: the Kite store `equity_1min/`, the ICICI store `equity_1min_icici/` and the
 Dhan store `equity_1min_dhan/`. Each stock-day comes from **exactly one source**, never mixed, in the order
 Kite -> ICICI -> Dhan.
 - Code: `backfill/equity/minute_combined.py`, which is read only: it writes no store file and takes no lock.
-- Tests: `tests/test_minute_combined.py`, `tests/test_dhan_loader_260.py`.
-- Discovery: 2 Nov, on main `3a7519b`. The build: 3 Nov. Dhan added by #260 part 2.
+- Tests: `tests/test_minute_combined.py`, `tests/test_dhan_loader_260.py`, `tests/test_price_guard_282.py`.
+- Discovery: 2 Nov, on main `3a7519b`. The build: 3 Nov. Dhan added by #260 part 2; the price guard by #282.
 
 ## Rule (decisions D-a .. D-g, approved 2 Nov)
 "Has minutes" means the source's `days.parquet` row has `minute_rows > 0`. In both stores this agrees 100% with the
@@ -13,7 +13,7 @@ labels: no MINUTE_EMPTY, ICICI_EMPTY or ICICI_BEFORE_START row has bars.
 
 | | case | source | reason / flags |
 |---|---|---|---|
-| D-a | Kite has minutes on a traded day, whatever its label (DAY_EMPTY, SHORT_DAY, HIGHLOW_DIFF, a stale EXTRA_SESSION ...) | KITE | reason `KITE`; the labels without OK in `day_flags` |
+| D-a | Kite has minutes on a traded day, whatever its label (DAY_EMPTY, SHORT_DAY, HIGHLOW_DIFF, a stale EXTRA_SESSION ...) — the price guard (#282) can still leave the day out | KITE | reason `KITE`; the labels without OK in `day_flags` |
 | D-a | Kite has minutes, but no conversion is stored (`minute_scale`, and `ratio`, or for ADDITIVE `kite_multiplier` + `kite_difference`; 0 rows on 2 Nov) | NONE | `KITE_NO_CONVERSION` |
 | D-b | Kite has no minutes (MINUTE_EMPTY, no row, no folder) and ICICI has minutes | ICICI | why not Kite: `KITE_MINUTE_EMPTY` / `NO_KITE_ROW` / `NO_KITE_FOLDER` / `KITE_NO_MINUTES`; ICICI's labels (DAY_EMPTY, SHORT_DAY, HIGHLOW_DIFF, CLOSE_DIFF, SCALE_UNSURE ...) in `day_flags` |
 | D-h | Kite has no minutes, ICICI does not serve it (no minutes, mixed series ...) and Dhan has a usable row on a traded day | DHAN | why neither served it: `<kite part>+<icici part>`; Dhan's labels without OK in `day_flags` |
@@ -22,7 +22,7 @@ labels: no MINUTE_EMPTY, ICICI_EMPTY or ICICI_BEFORE_START row has bars.
 | D-c | Kite has a short day and ICICI a full day | KITE | `SHORT_DAY` flag; ICICI for short days is #32 |
 | E6 | both sources have minutes (0 days on 2 Nov: ICICI's plan skips every Kite day) | KITE | |
 | D-d | minutes but no bhavcopy trade that day | the source that would be used | `traded=False`, reason `NO_BHAV_ROW`; not loaded unless `include_no_trade=True` |
-| D-e | bars outside 09:15-15:29 | | dropped on normal days; kept on a day of `manual_special_sessions.csv` (any kind); `regular_hours=False` keeps every bar |
+| D-e | bars outside 09:15-15:29 | | dropped on normal days; on a day of `manual_special_sessions.csv` (any kind) kept, also before `start`, except bars at or after the calendar row's `end` when it has one (17:00 keeps 16:59, drops 17:00 and after); `regular_hours=False` keeps every bar |
 | D-f | neither source has minutes | NONE | `<kite part>+<icici part>`, plus `+<dhan part>` when Dhan has a row that day (a NONE day without a Dhan row keeps the two parts) |
 | D-g | frozen stock: the active Kite token review row (`equity_1min/tokencheck/token_review.csv`) is PENDING or REJECTED | as stored | `frozen=True` on every day (ACCEPTED is not frozen; a missing file means no frozen stock) |
 
@@ -62,9 +62,49 @@ whose bhavcopy came later.
   - otherwise the row is usable and the day is DHAN (unless Kite has minutes or ICICI serves it; a
     `KITE_NO_CONVERSION` day stays NONE).
 
+## Price guard (#282)
+`backfill/equity/price_guard.py` holds the audit's price rule in one place (`CLOSE_OFF = 0.05`, `HL_OFF = 0.20`,
+`loaded_values`, `price_lists`); `audit_prices.py` imports it, so the audit's lists, reasons, texts and columns do
+not change. The guard uses the same rule, numbers and formulas for a **traded** day whose source is KITE or ICICI:
+- loaded close / high / low = the day's `minute_close / high / low` of that source's `days.parquet` row, converted as
+  `audit_prices.loaded_values` does (Kite `minute_store.convert`, ICICI × `icici_scale`);
+- `bhav_close / bhav_high / bhav_low` from the same row; `bhav_last` = the bhavcopy's `last` of the day's EQ / BE / BZ
+  row with volume > 0 and the highest volume, taken from the `sm.history` rows `day_sources` already read (no second
+  year-file read; the same pick as `audit_prices.read_last`);
+- `close_off = min(|close / bhav_close - 1|, |close / bhav_last - 1|)`;
+  `hl_off = max(|high / bhav_high - 1|, |low / bhav_low - 1|)`;
+- `close_off > 0.05` -> skipped, list CLOSE, reason `PRICE_OFF_CLOSE`; else `hl_off > 0.20` -> skipped, list HIGHLOW,
+  reason `PRICE_OFF_HIGHLOW`; else the day is good. A missing price (NaN) never makes a day bad by itself. A
+  `days.parquet` without the needed columns is not checked (never an error). NO_BHAV_ROW days (`include_no_trade=True`)
+  and DHAN days are not checked (Dhan has its own check, `DHAN_PRICE_OFF`).
+- A skipped day gets `source` NONE, `reason` `PRICE_OFF_CLOSE` / `PRICE_OFF_HIGHLOW`, `day_flags` `""`; every other
+  column stays. No fallback to another source: the day is left out. `DAY_COLUMNS` does not change.
+- `day_sources(..., guard=True)` and `load_minute_best(..., guard=True)` (new keyword, last): `guard=False` is the
+  rule without the guard. `attrs["guard"]` of both results: the skipped days, columns `date, source, list,
+  loaded_close, loaded_high, loaded_low, bhav_close, bhav_last, bhav_high, bhav_low, close_off_pct, hl_off_pct`
+  (`source` = the source it would have had; percentages rounded to 2 as in the audit); empty with these columns when
+  nothing is skipped or `guard=False`.
+- When every day is left out, `NoMinuteData` is raised as today and its text says how many days the price guard left
+  out.
+- **Not guarded on purpose:** `decide`, `stock_sources` and `report` stay without the guard. The audit and the report
+  use them, so a price-off day stays a loaded day there (counted by its source) and becomes no audit gap; the audit's
+  `price_days.csv` still lists it (#251).
+
+**Two bar rules (only with `guard=True` in `load_minute_best`):**
+1. **Negative ICICI volume:** `icici_store.load_minute_icici(..., drop_negative_volume=False)` (new keyword, last):
+   True drops a bar with a negative volume before `clean_bars` and counts it in `attrs["negative_volume_dropped"]`
+   (0 when none); `load_minute_best` passes True with the guard and sums the count into its own
+   `attrs["negative_volume_dropped"]` (0 when none). The default keeps today's behaviour (`clean_bars` sets the volume
+   to 0 and keeps the bar). Kite and Dhan bars are unchanged.
+2. **Special-session end:** on a day of `manual_special_sessions.csv` whose row has an `end` time, bars at or after
+   `end` are dropped (exclusive: 17:00 keeps 16:59 and drops 17:00); only the end — bars before `start` stay as today.
+   A calendar day without `end` is as today. Only with `regular_hours=True` (`regular_hours=False` keeps every bar).
+   `minute_combined.Context` keeps `special` ({date: kind}) and adds `special_end` ({date: minutes}); a hand-made
+   context without the field still works (no end cut).
+
 ## API
-- **`day_sources(key, start=None, end=None, folder=None)`** returns one row per day (traded, or not traded with
-  minutes) with these columns:
+- **`day_sources(key, start=None, end=None, folder=None, context=None, guard=True)`** returns one row per day
+  (traded, or not traded with minutes) with these columns:
   - `date, traded, source, reason, day_flags`;
   - `kite_label, icici_label, kite_bars, icici_bars, kite_volume, icici_volume` (the volumes are the rows'
     `minute_volume`);
@@ -73,25 +113,31 @@ whose bhavcopy came later.
     Dhan row).
 
   The key is a security_id or any symbol / ISIN the stock ever had (`minute_store.resolve`). `attrs["security_id"]`
-  holds the id.
+  holds the id; `attrs["guard"]` holds the skipped days (see Price guard; empty when none or `guard=False`).
 - **`load_minute_best(key, start=None, end=None, prices="raw"|"ours", clean=True, regular_hours=True,
-  include_no_trade=False, folder=None)`** returns the columns `ts, open, high, low, close, volume, security_id, symbol,
-  source, day_flags`, in `ts` order.
-  - It calls `minute_store.load_minute` for the KITE days, `icici_store.load_minute_icici` for the ICICI days and
-    `dhan_store.load_minute_dhan` for the DHAN days (one call each over the range, `prices`, `clean` and `folder`
-    passed on), then keeps each source's own days.
+  include_no_trade=False, folder=None, context=None, guard=True)`** returns the columns `ts, open, high, low, close,
+  volume, security_id, symbol, source, day_flags`, in `ts` order.
+  - It calls `minute_store.load_minute` for the KITE days, `icici_store.load_minute_icici` for the ICICI days (with
+    `drop_negative_volume=True` when `guard=True`) and `dhan_store.load_minute_dhan` for the DHAN days (one call each
+    over the range, `prices`, `clean` and `folder` passed on), then keeps each source's own days. With `guard=True`
+    the price guard's skipped days (source NONE in the day table) are left out and the ICICI bars with a negative
+    volume are dropped; the special-session `end` cuts later bars when `regular_hours=True`.
   - The conversion, `prices` and `clean` are the existing loaders'; nothing is re-implemented. A Dhan zero-volume bar
     (a fill bar, a minute without a trade) stays with volume 0, as Kite's zero-volume bars do today.
-  - `attrs["days"]` holds the day table and `attrs["clean"]` the clean counts per source (`DHAN` only when DHAN days
-    were loaded).
-  - It raises `NoMinuteData` when no day has bars.
+  - `attrs["days"]` holds the day table, `attrs["clean"]` the clean counts per source (`DHAN` only when DHAN days
+    were loaded), `attrs["guard"]` the skipped days (empty when none or `guard=False`) and
+    `attrs["negative_volume_dropped"]` the dropped negative-volume ICICI bars (0 when none).
+  - It raises `NoMinuteData` when no day has bars (the text gives the count the price guard left out, if any).
 - **`decide(traded, kite, icici, ctx=None, dhan=None)`** is the rule as a pure function on plain frames (the tests
-  use it). `dhan` is Dhan's day rows (or None). `traded_days(rows)` is the trading-day rule.
+  use it); without the price guard. `dhan` is Dhan's day rows (or None). `traded_days(rows)` is the trading-day rule.
 - **What is read:** only the `days.parquet` columns `date, minute_rows, check, minute_volume` and Kite's conversion
   columns; `date, minute_rows, check, session_rows, session_volume, session_close, session_high, session_low,
   bhav_last, bhav_high, bhav_low` of Dhan; and `ts, close` of the ICICI bars of the days ICICI would serve
-  (`icici_mixed_days`). A missing Dhan folder or file gives `dhan=None` (never an error, no folder is created). The
-  stored `our_factor` and `*_off_pct` are never read.
+  (`icici_mixed_days`). With `guard=True` (day_sources) also `kind, ratio, kite_multiplier, kite_difference,
+  minute_scale, minute_open, minute_high, minute_low, minute_close, bhav_close, bhav_high, bhav_low` of the Kite
+  days.parquet and `icici_scale, minute_open, minute_high, minute_low, minute_close, bhav_close, bhav_high, bhav_low`
+  of the ICICI days.parquet (a file without them is not checked). A missing Dhan folder or file gives `dhan=None`
+  (never an error, no folder is created). The stored `our_factor` and `*_off_pct` are never read.
 - **Examples:**
   - `day_sources("TIL", "2018-11-07", "2018-11-07")`: KITE, flag DAY_EMPTY;
   - `load_minute_best("RELIANCE", "2016-01-01", "2016-01-01")`: ICICI (Kite MINUTE_EMPTY).
@@ -143,7 +189,8 @@ The loaders take no lock and check none, the same as the existing loaders.
   Kite day can change to KITE after the next `equity_minute.py update` (the audit shows it as UPDATE_PENDING).
 - **2021-02-24 (NSE outage, trading extended to 17:00)** is an OUTAGE row in `manual_special_sessions.csv`, so its
   15:45-16:59 bars are kept with `regular_hours=True`.
-- On calendar days every bar is kept: there is no `start` / `end` trim yet (P256).
+- Calendar days: the `end` time of a special-session row cuts later bars (#282); there is no `start` trim yet
+  (P256).
 - **KOVAI (S000322):** 434 days with Kite minutes and real volume (for example 3.44 M on 2017-11-03), but no NSE
   bhavcopy row from 2015-01-30 to 2021-08-04. They are NO_BHAV_ROW here. Whether the Kite token is wrong is a separate
   open point, with no handling here.

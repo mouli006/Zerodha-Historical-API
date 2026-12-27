@@ -136,11 +136,13 @@ def resolve(key, folder, on_date=None):
     raise NoMinuteData(f"{key} was used by {', '.join(ids)}; pass the security_id or a start date.")
 
 
-def load_minute_icici(key, start=None, end=None, prices="raw", folder=None, clean=True):
+def load_minute_icici(key, start=None, end=None, prices="raw", folder=None, clean=True, drop_negative_volume=False):
     """ICICI 1-minute candles of one company from start to end (dates, inclusive): prices "icici" (as stored), "raw"
     (each day converted with its stored icici_scale / icici_volume_scale) or "ours" (raw, adjusted with our factors).
     Columns ts, open, high, low, close, volume, security_id, symbol (that day's), source ("ICICI"). Only days with a
-    days.parquet row are returned. clean=True: the bars go through minute_store.clean_bars first (attrs["clean"])."""
+    days.parquet row are returned. clean=True: the bars go through minute_store.clean_bars first (attrs["clean"]).
+    drop_negative_volume=True: a bar with a negative volume is dropped before clean_bars and counted in
+    attrs["negative_volume_dropped"] (0 when none; False, the default, keeps it and clean_bars sets its volume to 0)."""
     if prices not in PRICES:
         raise ValueError(f"prices must be one of {', '.join(PRICES)}")
     folder = folder or config.equity_data_dir()
@@ -169,6 +171,12 @@ def load_minute_icici(key, start=None, end=None, prices="raw", folder=None, clea
     if mixed:
         m = m[~m["date"].isin(set(mixed))]
     m = guard.keep_last(m, [x for x, v in dups.items() if v[2] == guard.DUPLICATE])
+    dropped = 0
+    if drop_negative_volume:
+        neg = m["volume"].to_numpy() < 0
+        dropped = int(neg.sum())
+        if dropped:
+            m = m[~neg]
     counts = None
     if clean:
         m, counts = ms.clean_bars(m)
@@ -192,4 +200,5 @@ def load_minute_icici(key, start=None, end=None, prices="raw", folder=None, clea
     if clean:
         out.attrs["clean"] = counts
     out.attrs["mixed_days"] = mixed
+    out.attrs["negative_volume_dropped"] = dropped
     return out

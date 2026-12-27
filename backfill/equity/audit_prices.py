@@ -28,10 +28,10 @@ from backfill.equity import minute_combined as mc
 from backfill.equity import minute_plan as mp
 from backfill.equity import minute_store as ms
 from backfill.equity import security_master as sm
+from backfill.equity.price_guard import (CLOSE, CLOSE_OFF, HIGHLOW, HL_OFF, loaded_values, price_lists)
 
 STORE = "prices"                       # the manual_known_gaps.csv store of known price days
-CLOSE, HIGHLOW = "CLOSE", "HIGHLOW"
-CLOSE_OFF, HL_OFF, SMALL_OFF = 0.05, 0.20, 0.02
+SMALL_OFF = 0.02
 TOL = 0.02                             # ratio match tolerance; a target within TOL of 1.0 is never used
 BLIP_DAYS = (1, 10)                    # trading days from the day to a later ex-date (SPLIT_BLIP, DIVIDEND_CUT)
 PENNY_CLOSE, PENNY_KITE = 1.0, 0.50
@@ -213,21 +213,6 @@ def classify(src, day, r, ratios, events, divs, cal, manual_hit):
     return "UNEXPLAINED", "", "; ".join(f"{n} {x:.4f}" for n, x in ratios) + (f"; label {lab}" if lab else "")
 
 
-def loaded_values(src, d):
-    """(close, high, low) arrays of the loaded day values of days.parquet rows d."""
-    if src == mc.KITE:
-        m = pd.DataFrame({c: pd.to_numeric(d[f"minute_{c}"], errors="coerce").to_numpy(float)
-                          for c in ("open", "high", "low", "close")})
-        for c in ("ratio", "kite_multiplier", "kite_difference", "minute_scale"):
-            m[c] = pd.to_numeric(d[c], errors="coerce").to_numpy(float)
-        m["kind"] = d["kind"].to_numpy()
-        m["volume"], m["minute_volume_scale"], m["vol_ratio"] = 0.0, 1.0, 1.0
-        out = ms.convert(m)
-        return out["close"], out["high"], out["low"]
-    s = pd.to_numeric(d["icici_scale"], errors="coerce").to_numpy(float)
-    return tuple(pd.to_numeric(d[f"minute_{c}"], errors="coerce").to_numpy(float) * s for c in ("close", "high", "low"))
-
-
 # ---- the check ----
 
 class PriceCheck:
@@ -293,11 +278,8 @@ class PriceCheck:
         if pos is not None:
             s = self.bhav.iloc[pos]
             last = pd.Series(s["last"].to_numpy(float), index=s["date"].to_numpy()).reindex(dates).to_numpy(float)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            co = np.fmin(np.abs(lc / bc - 1), np.abs(lc / last - 1))
-            hl = np.fmax(np.abs(lh / bh - 1), np.abs(ll / bl - 1))
+        co, hl, lst = price_lists(lc, lh, ll, bc, last, bh, bl)
         self.small[src] += int(np.sum(co > SMALL_OFF))
-        lst = np.where(co > CLOSE_OFF, CLOSE, np.where((hl > HL_OFF) & ~(co > CLOSE_OFF), HIGHLOW, ""))
         for i in np.nonzero(lst != "")[0]:
             r = {c: d.at[i, c] for c in d.columns}
             for c in r:
