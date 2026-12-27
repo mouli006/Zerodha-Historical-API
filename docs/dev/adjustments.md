@@ -3,7 +3,8 @@
 Cumulative split, bonus and consolidation factors per security (`backfill/equity/adjustments.py`, CLI
 `adjustments.py`), built only from the saved bhavcopy parquet (`NSE_CM_bhav\<YYYY>.parquet`) and the security master
 (`security_master\`). Both are only read. No network, no broker. Bhavcopy prices are never changed: adjusted prices
-are computed when loading. Dividends are not adjusted.
+are computed when loading. Dividends are not adjusted. Demerger price falls are kept apart (prices only, never
+volume): see `docs/dev/demergers.md`.
 
 ## What the data says (measured 2026-10-17, reported in every `build_report.txt`)
 - Inside one security, `prev_close(d)` equals the close of the security's previous trading day on 99.62% of

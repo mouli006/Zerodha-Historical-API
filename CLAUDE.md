@@ -40,6 +40,7 @@ A local Flask app ("Kite Backfill", one machine) that:
 - `nse_reference.py`: the NSE delisting / suspension / merger reference. See docs/dev/nse_reference.md.
 - `security_master.py`: build / show / check the security master (one `security_id` per company). See docs/dev/security_master.md.
 - `adjustments.py`: build / show / check split / bonus factors (price move confirmed by ISIN change or NSE CSV), fetch-actions (NSE corporate actions). See docs/dev/adjustments.md.
+- `backfill/equity/demergers.py` (+ `python -m backfill.equity.demergers check`): hand-made demerger price list, `demerger_factor`, `look_back_start`, `adjusted_prices` (prices only, never volume). See docs/dev/demergers.md.
 - `exits.py`: build / show / check the exit list (status, exit reason, suggested treatment) and listing kinds. See docs/dev/exits.md.
 - `equity_update.py`: the daily equity update, runs cm_bhav / security_master / adjustments / exits / index_membership (and nse_reference, index fetch) in order. See docs/dev/equity_update.md.
 - `index_membership.py`: fetch (network) / build / members / show / check NIFTY index membership and AMFI categories, point in time. See docs/dev/index_membership.md.
@@ -130,6 +131,7 @@ Web
 | NSE delisting / suspension / merger reference | docs/dev/nse_reference.md |
 | security master (linking rules, events, review, loaders) | docs/dev/security_master.md |
 | split / bonus factors (detection, confirmation, manual overrides, loaders) | docs/dev/adjustments.md |
+| demerger prices (list, FACTOR / RESTART, demerger_factor, look_back_start, adjusted_prices, check) | docs/dev/demergers.md |
 | exit list and listing kinds (reasons, priority, treatments, loaders) | docs/dev/exits.md |
 | daily equity update (steps, up to date, warnings vs. failures, log) | docs/dev/equity_update.md |
 | index membership and AMFI categories (sources, notice parsing, walk, checks, loaders, limits) | docs/dev/index_membership.md |
