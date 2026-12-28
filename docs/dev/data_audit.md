@@ -65,8 +65,12 @@ security_id), fno (key underlying, both sources and both variants), fno_contract
 `report.txt` says so and those days stay UNEXPLAINED. Rows that match no gap are listed as "unused manual row" (info).
 Start rows (20 Nov): ELPROINTL / DRAGARWQ 2026-11-17 LOST P204; 11 P65 stocks 2026-11-16 P65_RETRY clear_by
 2026-11-22 (each checked: a 16 Nov bhavcopy row; RAJVIR left out, last traded 2026-10-26); NIFTY 2026-11-08..09 LOST
-P188 both sources. COMPINFO (P215) is not added.
+P188 both sources. COMPINFO (P215) was not added then (see 28 Dec).
 Added 26 Dec (#285): three `fno_contract` LOST rows: NIFTY 2026-10-12 (P201), SENSEX 2026-11-08 (P219), NIFTY 2026-12-21 (P313).
+Added 28 Dec (#295): 27 equity LOST rows, 304 stock-days: 21 old days (P216: 15 weekend / Muhurat sessions, 6 days with at most
+2,505 shares), COMPINFO 2026-11-19 (P215), HINDWAREAP 2026-12-10 (P266), MITTAL 2026-12-14 (P307), and ESSARPORTS, KSE,
+BODHTREE (P242, 280 days: ICICI was asked on 5 days of each and was empty; such a stock stores nothing, so the audit would
+wait for ICICI for ever). A LOST row only names a day that has no minutes; it never hides a day that has them.
 
 ## Output (`<folder>\analysis\audit_<IST date>[_b, _c ...]\`, each file atomic)
 | file | content |

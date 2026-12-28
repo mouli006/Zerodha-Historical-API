@@ -16,3 +16,30 @@ fno,,,NIFTY,2026-11-08,2026-11-09,LOST,P188,,"both sources (Kite + Dhan); Dhan r
 fno_contract,,,NIFTY,2026-10-12,2026-10-12,LOST,P201,,"Dhan without: NIFTY2435027OCT26PE missing (NSE volume 2; in Dhan with at volume 0)"
 fno_contract,,,SENSEX,2026-11-08,2026-11-08,LOST,P219,,"Muhurat: 10 traded contracts missing in Dhan; Kite with holds all 10 at volume 0"
 fno_contract,,,NIFTY,2026-12-21,2026-12-21,LOST,P313,,"NIFTY2850026JUN29CE missing in Dhan, with and without"
+equity,S000027,MANAKSIA,,2015-02-28,2015-02-28,LOST,P216,,no Kite minutes; Budget Saturday session; ICICI not asked
+equity,S000138,COMPINFO,,2026-11-19,2026-11-19,LOST,P215,,last traded day; Kite dropped the stock overnight; not in ICICI
+equity,S000433,CREATIVEYE,,2016-10-30,2016-10-30,LOST,P216,,no Kite minutes; Muhurat Sunday session; ICICI not asked
+equity,S000473,GVKPIL,,2015-02-28,2015-02-28,LOST,P216,,no Kite minutes; Budget Saturday session; ICICI not asked
+equity,S000583,ZENITHSTL,,2016-10-30,2016-10-30,LOST,P216,,no Kite minutes; Muhurat Sunday session; ICICI not asked
+equity,S000626,CENTURYPLY,,2015-02-28,2015-02-28,LOST,P216,,no Kite minutes; Budget Saturday session; ICICI not asked
+equity,S000635,SGL,,2015-02-27,2015-02-27,LOST,P216,,"no Kite minutes; NSE volume 2,505 shares; ICICI not asked"
+equity,S000635,SGL,,2015-03-13,2015-03-13,LOST,P216,,no Kite minutes; NSE volume 2 shares; ICICI not asked
+equity,S000635,SGL,,2015-04-10,2015-04-10,LOST,P216,,no Kite minutes; NSE volume 1 shares; ICICI not asked
+equity,S000755,NATHBIOGEN,,2015-02-28,2015-02-28,LOST,P216,,no Kite minutes; Budget Saturday session; ICICI not asked
+equity,S000757,AGRITECH,,2015-02-28,2015-02-28,LOST,P216,,no Kite minutes; Budget Saturday session; ICICI not asked
+equity,S000919,ZEELEARN,,2015-02-28,2015-02-28,LOST,P216,,no Kite minutes; Budget Saturday session; ICICI not asked
+equity,S000940,KRISHNAGVK,,2015-02-28,2015-02-28,LOST,P216,,no Kite minutes; Budget Saturday session; ICICI not asked
+equity,S001151,TARAPUR,,2016-10-30,2016-10-30,LOST,P216,,no Kite minutes; Muhurat Sunday session; ICICI not asked
+equity,S001354,APLLTD,,2015-02-28,2015-02-28,LOST,P216,,no Kite minutes; Budget Saturday session; ICICI not asked
+equity,S001407,V2RETAIL,,2015-02-28,2015-02-28,LOST,P216,,no Kite minutes; Budget Saturday session; ICICI not asked
+equity,S001521,BLUECHIP,,2016-10-30,2016-10-30,LOST,P216,,no Kite minutes; Muhurat Sunday session; ICICI not asked
+equity,S001539,CYBERMEDIA,,2015-02-05,2015-02-05,LOST,P216,,no Kite minutes; NSE volume 10 shares; ICICI not asked
+equity,S001539,CYBERMEDIA,,2015-02-06,2015-02-06,LOST,P216,,no Kite minutes; NSE volume 50 shares; ICICI not asked
+equity,S001539,CYBERMEDIA,,2015-04-09,2015-04-09,LOST,P216,,no Kite minutes; NSE volume 500 shares; ICICI not asked
+equity,S001560,PREMIERPOL,,2016-10-30,2016-10-30,LOST,P216,,no Kite minutes; Muhurat Sunday session; ICICI not asked
+equity,S001992,HINDWAREAP,,2026-12-10,2026-12-10,LOST,P266,,last traded day; gone from Kite and Dhan; ICICI not asked (28 Dec 2026)
+equity,S002017,MITTAL,,2026-12-14,2026-12-14,LOST,P307,,not a last day; missing in Kite and Dhan; ICICI not asked (28 Dec 2026)
+equity,S002660,MAXESTATES,,2023-11-12,2023-11-12,LOST,P216,,no Kite minutes; Muhurat Sunday session; ICICI not asked
+equity,S000520,ESSARPORTS,,2015-01-01,2015-12-23,LOST,P242,,ICICI asked on 5 days on 1 Dec 2026 (first; last; 3 between): all empty
+equity,S001421,KSE,,2015-01-01,2015-01-29,LOST,P242,,ICICI asked on 5 days on 1 Dec 2026 (first; last; 3 between): all empty
+equity,S000205,BODHTREE,,2015-01-01,2015-01-23,LOST,P242,,ICICI asked on 5 days on 1 Dec 2026 (first; last; 3 between): all empty
