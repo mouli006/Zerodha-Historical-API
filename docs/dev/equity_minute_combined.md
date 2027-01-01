@@ -78,10 +78,10 @@ not change. The guard uses the same rule, numbers and formulas for a **traded** 
   reason `PRICE_OFF_HIGHLOW`; else the day is good. A missing price (NaN) never makes a day bad by itself. A
   `days.parquet` without the needed columns is not checked (never an error). NO_BHAV_ROW days (`include_no_trade=True`)
   and DHAN days are not checked (Dhan has its own check, `DHAN_PRICE_OFF`).
-- **Two passes.** The rule above on the stored day values (= the audit's list; a missing stored `bhav_high` / `bhav_low`
-  is taken from the bhavcopy row, P323) also marks the days whose stored high / low is outside the false-minute limit
-  (#298, see False minutes) and gives the **suspect** days. Each of
-  them is judged again on the bars `load_minute_best` really gives (zero-price and minus-volume bars dropped, regular
+- **Two passes.** Pass 1 works on the stored day values and marks the **suspect** days: a day the rule above lists (=
+  the audit's list; a missing stored `bhav_high` / `bhav_low` is taken from the bhavcopy row, P323), or a day whose
+  stored high / low is outside the false-minute limit (#298, see False minutes). Pass 2 judges each suspect day again
+  on the bars `load_minute_best` really gives (zero-price and minus-volume bars dropped, regular
   hours, a special session's `end` and its break), with a missing stored bhavcopy price taken from the bhavcopy row. Only a day that is
   off there too, or that the false-minute rules leave out (#298), is skipped. The stored values also count bars the loader drops: GILLANDERS 2018-12-14 (1 zero-price bar
   in 109, stored low 0) and DHANI 2023-08-16 (a 420.0 bar outside the session) are good days. On 27 Dec 2026 the audit

@@ -831,8 +831,9 @@ python icici_minute.py checks --rederive        # the stored days' checks derive
   day adjusted for a later bonus, for example, is refused);
 - otherwise nothing, with a reason.
 
-The **price guard** (`guard=True`, the default) drops false minutes (a bar high or low outside NSE's high / low of
-the day by more than max(stored step, 1 % of the price)) and judges the day again on the bars left: a day that stays
+The **price guard** (`guard=True`, the default) drops the false minutes of a traded Kite or ICICI day (a bar high or
+low outside NSE's high / low of the day by more than max(stored step, 1 % of the price)) and judges the day again on
+the bars left: a day that stays
 keeps its source without those bars; a day left out becomes `NONE` with reason `PRICE_OFF_CLOSE` or `PRICE_OFF_HIGHLOW`
 (loaded close more than 5 % off the bhavcopy close and LAST, or, with the close within 5 %, high or low more than
 20 % off) or `PRICE_OUT_OF_RANGE` (false minutes left too many / no bar / last close off / remaining bars off), with no
@@ -854,7 +855,7 @@ days = day_sources("RELIANCE", "2016-01-01", "2016-01-31")        # per day: sou
 `python -m backfill.equity.minute_combined report` counts every stock-day by source and reason, read only, into a
 new folder `analysis\combined_<date>\` (it refuses while a store is busy).
 
-`backfill/equity/backtest_rules.py` answers for a backtest, read only, whether a stock may be traded on a day (the day rules: no minutes, special session, market-wide day, an audit hole, a day without a real trade or a day after the audit), how many shares one order may hold at most (the smaller of the 20-day median NSE volume and the day's NSE volume, adjusted for splits and bonuses, times the share) and at which price a later minute fills and a held share is valued (including exit values; details: `docs/dev/backtest_rules.md`). A stock that trades little is not in the audit's hole check at all, so for such a stock only the volume limit protects.
+`backfill/equity/backtest_rules.py` answers for a backtest, read only, whether a stock may be traded on a day (the day rules: no minutes, special session, market-wide day, an audit hole, a day without a real trade, a day with very large price steps or a day after the audit), how many shares one order may hold at most (the smaller of the 20-day median NSE volume and the day's NSE volume, adjusted for splits and bonuses, times the share) and at which price a later minute fills and a held share is valued (including exit values; details: `docs/dev/backtest_rules.md`). A stock that trades little is not in the audit's hole check at all, so for such a stock only the volume limit protects.
 
 ## Data audit (every missing day has a reason)
 Before the backtest, every store must have **UNEXPLAINED = 0 and WAITING = 0**. The audit reads the equity 1-minute

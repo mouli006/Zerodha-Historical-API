@@ -8,12 +8,16 @@ stock raises the security master's `KeyError` (`day_rules`: the loader's `NoMinu
 No strategy, no signal, no result and no order code live here: only data-quality rules.
 
 - Code: `backfill/equity/backtest_rules.py` (the command is the same module).
-- Tests: `tests/test_backtest_rules_297.py` (made-up stores in `tmp_path`, real builders; no network, no `.env`).
+- Tests: `tests/test_backtest_rules_297.py` and `tests/test_coarse_price_301.py` (made-up stores in `tmp_path`, real
+  builders; no network, no `.env`).
 
 Constants: `HOLE_MINUTES = 15` (a missing run of this many minutes or more closes the day),
-`VOLUME_DAYS = 20` (the median NSE volume is taken over this many traded days before the day).
+`VOLUME_DAYS = 20` (the median NSE volume is taken over this many traded days before the day),
+`MAX_PRICE_STEP = 0.01` (a loaded minute price step above this share of the day's NSE close closes minute trades),
+`CONVERTED_FROM = 1.02` (a day whose `|loaded high / stored minute high|` is above this was converted from rounded
+prices), `MIN_PRICES = 10` (a month with fewer different stored prices takes the stored step of its whole year).
 
-## 1. `day_rules(key, start, end, folder=None, audit=None, context=None, hole_minutes=HOLE_MINUTES)`
+## 1. `day_rules(key, start, end, folder=None, audit=None, context=None, hole_minutes=HOLE_MINUTES, max_step=MAX_PRICE_STEP)`
 
 One row per **traded** day of `minute_combined.day_sources` (the price guard on) between `start` and `end`:
 `date, source, tradable, reasons, source_reason`. `tradable` is True when `reasons` is empty. `reasons` is a
@@ -26,7 +30,32 @@ One row per **traded** day of `minute_combined.day_sources` (the price guard on)
 | `MARKET_WIDE` | the audit's `minute_holes.csv` has a `MARKET_WIDE` row on this date for ANY stock | the whole date is suspect (13 Mar 2020, P291); it closes every stock, also a thin stock that has no row of its own |
 | `HOLE` | the audit has a row of this stock on this day, not `MARKET_WIDE`, with `longest_gap_min >= hole_minutes` | a real hole inside the stored minutes: BHARATFIN 2015-10-06 first bar 12:30 (P294), DATAPATTNS 2023-05-15 missing 11:46-15:09, 204 minutes (P295) |
 | `NO_TRADES` | the audit row's label contains `ALL_ZERO_VOLUME` | bars but no traded bar: there is no fill to price |
+| `COARSE_PRICE` | a KITE / ICICI day whose factor abs(loaded high / stored minute_high) is above `CONVERTED_FROM`, with loaded step (stored step of its month × factor) / NSE close above `max_step` (or a step that cannot be measured) | Kite's rounded old prices: INDOTHAI 2017-01-04 (stored step 0.10, factor 9.9, close 19.80) jumps a step from 18.81 to 19.80 (5 %); PRIVISCL 2017-04-25 (factor 5,291, step 0.05); a 2 % stop or target cannot be tested |
 | `NOT_AUDITED` | the day is later than the newest Kite day the audit checked | the audit has not looked at the day: never assume it is clean |
+
+**Coarse prices (`COARSE_PRICE`, #301; `max_step`, default `MAX_PRICE_STEP = 0.01`).** Kite divides old prices by
+later splits and bonuses and rounds them; the loader multiplies them back, so on some converted days stored prices
+move in very large steps (one step of INDOTHAI 2017-01-04 is 5 % of the price). Only days whose source is KITE or
+ICICI are checked. **Factor of a day** = `|loaded high / stored minute_high|` from that source's `days.parquet`
+(`price_guard.loaded_values`); missing, zero or infinite counts as 1. Only a day with a factor above
+`CONVERTED_FROM` (1.02) is a converted day; other days are never closed by this rule (cheap shares have their own
+rule later). **Stored step of a month** = the smallest difference above 0.0005 between two different stored prices
+(open, high, low, close of all stored bars of that source in that calendar month, prices above 0, rounded to 4
+decimals). A month with fewer than `MIN_PRICES` (10) different prices, or without any difference, takes the step of
+its whole calendar year. Always the whole month / year is used, never only the asked days: the answer for a day does
+not depend on `start` and `end`. **Loaded step** = stored step × the day's factor. The day gets `COARSE_PRICE` when
+loaded step / NSE close (the raw close of the bhavcopy row the price guard uses, `minute_combined._bhav_prices`) is
+larger than `max_step`; exactly on the limit stays open (allowance 1e-9). A converted day whose step cannot be
+measured at all (the whole year holds one price) is closed too. No NSE close: not closed by this rule. Example:
+INDOTHAI 2017-01-04 (0.10 × 9.9 / 19.80 = 5 %) closed, `max_step=0.06` opens it; NMDC (converted, 0.5 %) open; a
+stock without conversion at ₹3.00 (natural step 1.7 %) open. Only the year files that hold a converted day are read,
+each once per call, only the columns `ts, open, high, low, close`; vectorised, no loop over bars. A `days.parquet`
+without the needed columns: no day is checked, never an error. `max_step=None` switches the rule off and gives
+exactly the old result; a value that is not None and not a number above 0 raises `BacktestRulesError`. **The minutes
+stay stored and loadable: only minute trades are closed. NSE's own daily prices are not touched. The whole month is
+used to judge the quality of the stored data, it is never a signal.** `summary` and the `day` command use the rule
+by default (`RULE_COLUMNS` and the `day` output keep their form). **Limits:** a converted day whose year file is
+missing or lacks a needed column has no measurable step and is closed too; DHAN and NONE days are not checked.
 
 The old-era F&O closing part is **not** a hole: a row with `last_bar` 15:14, `longest_gap_from` 15:15 and gap 15 on
 2026-08-03 .. 2026-12-04 is only the 15:15-15:29 close (F&O stocks ended at 15:14 then). SYRMA 2026-11-02 stays open;

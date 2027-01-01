@@ -2,7 +2,10 @@
 (docs/dev/backtest_rules.md). Read only: it writes no store file and takes no lock, and it changes no loader.
 
     day_rules(key, start, end, ...)  one row per traded day of day_sources (guard on): date, source, tradable,
-                                     reasons, source_reason
+                                     reasons, source_reason (the COARSE_PRICE rule, #301, closes minute trades on a
+                                     converted day whose loaded price step over NSE close is above max_step; the
+                                     minutes stay stored and loadable, NSE's own daily prices are not touched, the
+                                     whole month only judges the quality of the stored data, it is never a signal)
     load_audit(folder, audit)        the audit's minute_holes.csv with attrs["audit"] (folder name),
                                      attrs["audit_folder"] and attrs["last_checked_day"]
     volume_limit(key, day, share)    the most shares one order may hold: share x the smaller of the median NSE
@@ -27,27 +30,34 @@ from decimal import Decimal
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 
 import config
 from backfill.equity import adjustments as adj
 from backfill.equity import audit_minutes as am
 from backfill.equity import exit_values as ev
+from backfill.equity import icici_store as st
 from backfill.equity import minute_combined as mc
 from backfill.equity import minute_plan as mp
 from backfill.equity import minute_store as ms
+from backfill.equity import price_guard as pg
 from backfill.equity import security_master as sm
 from backfill.equity import special_sessions as ss
 
 HOLE_MINUTES = 15       # a missing run of this many minutes or more in the audit hole table closes the day
 VOLUME_DAYS = 20        # the median NSE volume is taken over this many traded days before the day
+MAX_PRICE_STEP = 0.01   # a loaded minute-price step above this share of the day's NSE close closes minute trades
+CONVERTED_FROM = 1.02   # a day whose |loaded high / stored minute high| is above this was converted from rounded prices
+MIN_PRICES = 10         # a month with fewer different stored prices takes the stored step of its whole calendar year
 
 NO_MINUTES = "NO_MINUTES"
 SPECIAL_SESSION = "SPECIAL_SESSION"
 MARKET_WIDE = am.MARKET_WIDE
 HOLE = "HOLE"
 NO_TRADES = "NO_TRADES"
+COARSE_PRICE = "COARSE_PRICE"   # a converted day whose loaded minute price step is too large for its NSE close
 NOT_AUDITED = "NOT_AUDITED"
-REASON_ORDER = (NO_MINUTES, SPECIAL_SESSION, MARKET_WIDE, HOLE, NO_TRADES, NOT_AUDITED)
+REASON_ORDER = (NO_MINUTES, SPECIAL_SESSION, MARKET_WIDE, HOLE, NO_TRADES, COARSE_PRICE, NOT_AUDITED)
 RULE_COLUMNS = ["date", "source", "tradable", "reasons", "source_reason"]
 SUMMARY_COLUMNS = ["reason", "stock-days", "stocks"]
 CLOSED_COLUMNS = ["security_id", "symbol", "date", "source", "reasons"]
@@ -235,19 +245,159 @@ def _is_hole(day, row, hole_minutes):
     return not _closing_only(day, row)
 
 
-def day_rules(key, start, end, folder=None, audit=None, context=None, hole_minutes=HOLE_MINUTES):
+# ---- rule 2: coarse prices (COARSE_PRICE, #301) ----
+
+_STEP_KITE_COLUMNS = ("date", "minute_open", "minute_high", "minute_low", "minute_close", "kind", "ratio",
+                      "kite_multiplier", "kite_difference", "minute_scale")
+_STEP_ICICI_COLUMNS = ("date", "minute_close", "minute_high", "minute_low", "icici_scale")
+_YEAR_PRICE_COLUMNS = ["ts", "open", "high", "low", "close"]
+
+
+def _max_step(max_step):
+    """max_step as a finite float above 0; None (rule off) is the caller's case; anything else -> BacktestRulesError."""
+    if isinstance(max_step, bool) or isinstance(max_step, (str, bytes)):
+        raise BacktestRulesError(f"max_step must be None or a number above 0, got {max_step!r}")
+    try:
+        x = float(max_step)
+    except (TypeError, ValueError):
+        raise BacktestRulesError(f"max_step must be None or a number above 0, got {max_step!r}") from None
+    if not math.isfinite(x) or not x > 0:
+        raise BacktestRulesError(f"max_step must be None or a number above 0, got {max_step!r}")
+    return x
+
+
+def _smallest_step(prices):
+    """Smallest difference above 0.0005 between two different prices (rounded to 4 decimals, above 0); None when none."""
+    u = np.unique(np.round(prices, 4))
+    if len(u) < 2:
+        return None
+    d = np.round(np.diff(u), 4)
+    ok = d > 0.0005
+    return float(d[ok].min()) if ok.any() else None
+
+
+def _year_month_steps(bar_prices, month, months):
+    """{month: stored step} of the wanted calendar months of one year file: the month's own step when it has at
+    least MIN_PRICES different stored prices and a difference, else the step of the whole year (None when the year
+    holds no step either). bar_prices: (bars x 4) OHLC stored prices; month: each bar's calendar month."""
+    v = np.asarray(bar_prices, float).reshape(-1)
+    m = np.repeat(np.asarray(month), 4)
+    ok = np.isfinite(v) & (v > 0)
+    v, m = np.round(v[ok], 4), m[ok]
+    year_step = _smallest_step(v)
+    out = {}
+    for mo in set(months):
+        mv = v[m == mo]
+        step = _smallest_step(mv) if len(np.unique(mv)) >= MIN_PRICES else None
+        out[mo] = step if step is not None else year_step
+    return out
+
+
+def _read_days_cols(path, cols):
+    """The needed columns of one days.parquet (date as datetime.date); None when the file or a needed column is
+    missing (never an error)."""
+    p = os.path.join(path, ms.DAYS_FILE)
+    if not os.path.isfile(p):
+        return None
+    names = set(pq.read_schema(p).names)
+    if any(c not in names for c in cols):
+        return None
+    df = pq.read_table(p, columns=list(cols)).to_pandas()
+    df["date"] = [sm.as_date(d) for d in df["date"]]
+    return df
+
+
+def _read_year_prices(path):
+    """Frame ts, open, high, low, close of one year file (only these columns); None when the file is missing or
+    lacks a needed column."""
+    if not path or not os.path.isfile(path):
+        return None
+    names = set(pq.read_schema(path).names)
+    if any(c not in names for c in _YEAR_PRICE_COLUMNS):
+        return None
+    return pq.read_table(path, columns=_YEAR_PRICE_COLUMNS).to_pandas()
+
+
+def _coarse_days(folder, sid, days, max_step):
+    """The dates of the day table whose source is KITE or ICICI, which are converted days (factor |loaded high /
+    stored minute_high| above CONVERTED_FROM) and whose loaded step (stored step of their calendar month x factor)
+    over the NSE close of the day is above max_step, or whose stored step cannot be measured at all. No NSE close:
+    never closed by this rule. Only the year files holding a converted day are read, each once per call."""
+    want = days.loc[days["traded"].astype(bool) & days["source"].isin([mc.KITE, mc.ICICI])]
+    converted = []
+    for src, cols, store in ((mc.KITE, _STEP_KITE_COLUMNS, ms.stock_dir),
+                             (mc.ICICI, _STEP_ICICI_COLUMNS, st.stock_dir)):
+        dates = set(want.loc[want["source"] == src, "date"])
+        if not dates:
+            continue
+        d = _read_days_cols(store(folder, sid), cols)
+        if d is None or not len(d):
+            continue
+        d = d[d["date"].isin(dates)].drop_duplicates("date", keep="last").reset_index(drop=True)
+        if not len(d):
+            continue
+        _, lh, _ = pg.loaded_values(src, d)
+        stored_high = pd.to_numeric(d["minute_high"], errors="coerce").to_numpy(float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            factor = np.abs(np.asarray(lh, float) / stored_high)
+        factor = np.where(np.isfinite(factor) & (factor != 0), factor, 1.0)
+        hit = factor > CONVERTED_FROM
+        converted += [(dt, src, float(f)) for dt, f in zip(d.loc[hit, "date"], factor[hit])]
+    if not converted:
+        return set()
+    rows = sm.history(sid, min(x[0] for x in converted), max(x[0] for x in converted), folder)
+    bhav = mc._bhav_prices(rows)
+    close = {d: float(x) for d, x in zip(bhav.index, bhav["close"].to_numpy(float))
+             if math.isfinite(float(x)) and float(x) > 0}
+    wanted = {}
+    for dt, src, _ in converted:
+        wanted.setdefault((src, dt.year), set()).add(dt.month)
+    steps, dirs = {}, {}
+    for (src, year), months in wanted.items():
+        path = (ms.stock_dir if src == mc.KITE else st.stock_dir)(folder, sid)
+        dirs.setdefault(path, ms.year_paths(path))
+        df = _read_year_prices(dirs[path].get(year))
+        if df is None or not len(df):
+            steps[(src, year)] = {mo: None for mo in months}
+            continue
+        ts = pd.to_datetime(df["ts"])
+        px = np.column_stack([pd.to_numeric(df[c], errors="coerce").to_numpy(float)
+                              for c in ("open", "high", "low", "close")])
+        steps[(src, year)] = _year_month_steps(px, ts.dt.month.to_numpy(), months)
+    closed = set()
+    for dt, src, f in converted:
+        c = close.get(dt)
+        if c is None:
+            continue
+        step = steps[(src, dt.year)][dt.month]
+        if step is None or step * f / c > max_step + 1e-9:
+            closed.add(dt)
+    return closed
+
+
+def day_rules(key, start, end, folder=None, audit=None, context=None, hole_minutes=HOLE_MINUTES,
+              max_step=MAX_PRICE_STEP):
     """One row per traded day of day_sources (guard on) from start to end: date, source, tradable, reasons,
     source_reason. tradable = reasons is empty. reasons is "|"-joined in this fixed order:
     NO_MINUTES (source NONE; day_sources' reason in source_reason), SPECIAL_SESSION (manual_special_sessions.csv),
     MARKET_WIDE (the audit has a MARKET_WIDE row on this date for any stock: closed for every stock, also a thin
     one), HOLE (this stock's audit row on this day, not MARKET_WIDE, longest_gap_min >= hole_minutes; except the
     old-era F&O closing part 15:15-15:29 with last_bar 15:14 and longest_gap_from 15:15 on 2026-08-03 ..
-    2026-12-04), NO_TRADES (an audit row of this stock on this day has ALL_ZERO_VOLUME in its label), NOT_AUDITED
-    (the day is later than the newest Kite day the audit checked, attrs["last_checked_day"] of load_audit).
-    The labels CLOSING_AUCTION and SHORT_DAY alone never close a day. audit = an audit folder (None = newest) or a
-    table from load_audit. A stock that trades little is not in the hole check at all: for such a stock only the
-    volume limit protects. A symbol of several security_ids means the one that had it on start; only its days
-    come back."""
+    2026-12-04), NO_TRADES (an audit row of this stock on this day has ALL_ZERO_VOLUME in its label), COARSE_PRICE
+    (a KITE or ICICI day whose factor |loaded high / stored minute_high| is above CONVERTED_FROM and whose loaded
+    step (stored step of its calendar month x factor, taken from the source's stored minute bars) over the NSE
+    close of the day is above max_step; a month with fewer than MIN_PRICES different stored prices uses the step
+    of its whole calendar year; a converted day whose step cannot be measured is closed too; no NSE close is never
+    closed by this rule), NOT_AUDITED (the day is later than the newest Kite day the audit checked,
+    attrs["last_checked_day"] of load_audit). max_step=None switches the COARSE_PRICE rule off: the result is
+    exactly the result without it. The minutes stay stored and loadable: only minute trades are closed. NSE's own
+    daily prices are not touched. The whole month is used to judge the quality of the stored data, it is never a
+    signal. The labels CLOSING_AUCTION and SHORT_DAY alone never close a day. audit = an audit folder (None =
+    newest) or a table from load_audit. A stock that trades little is not in the hole check at all: for such a
+    stock only the volume limit protects. A symbol of several security_ids means the one that had it on start; only
+    its days come back."""
+    if max_step is not None:
+        max_step = _max_step(max_step)
     folder = folder or config.equity_data_dir()
     aud = audit if isinstance(audit, pd.DataFrame) else load_audit(folder, audit)
     last_checked = aud.attrs.get("last_checked_day") if getattr(aud, "attrs", None) is not None else None
@@ -261,6 +411,7 @@ def day_rules(key, start, end, folder=None, audit=None, context=None, hole_minut
         key = _stock(key, folder, sm.as_date(start) if start else None)[0]
     days = mc.day_sources(key, start, end, folder=folder, context=ctx, guard=True)
     sid = days.attrs.get("security_id")
+    coarse = _coarse_days(folder, sid, days, max_step) if max_step is not None else set()
     if len(aud):
         mw = [MARKET_WIDE in _labels(x) for x in aud["label"]]
         market_wide_dates = set(aud.loc[mw, "date"])
@@ -287,6 +438,8 @@ def day_rules(key, start, end, folder=None, audit=None, context=None, hole_minut
             reasons.append(HOLE)
         if any(am.ALL_ZERO in _labels(x.get("label")) for x in audit_rows):
             reasons.append(NO_TRADES)
+        if d in coarse:
+            reasons.append(COARSE_PRICE)
         if d > last_checked:
             reasons.append(NOT_AUDITED)
         rows.append({"date": d, "source": src, "tradable": not reasons, "reasons": "|".join(reasons),
