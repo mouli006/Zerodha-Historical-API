@@ -1,10 +1,11 @@
-# Combined Kite + ICICI + Dhan 1-minute loader (#31, P74, #260 part 2, #282)
+# Combined Kite + ICICI + Dhan 1-minute loader (#31, P74, #260 part 2, #282, #298)
 
 One loader over the three minute stores: the Kite store `equity_1min/`, the ICICI store `equity_1min_icici/` and the
 Dhan store `equity_1min_dhan/`. Each stock-day comes from **exactly one source**, never mixed, in the order
 Kite -> ICICI -> Dhan.
 - Code: `backfill/equity/minute_combined.py`, which is read only: it writes no store file and takes no lock.
-- Tests: `tests/test_minute_combined.py`, `tests/test_dhan_loader_260.py`, `tests/test_price_guard_282.py`.
+- Tests: `tests/test_minute_combined.py`, `tests/test_dhan_loader_260.py`, `tests/test_price_guard_282.py`,
+  `tests/test_false_prices_298.py`.
 - Discovery: 2 Nov, on main `3a7519b`. The build: 3 Nov. Dhan added by #260 part 2; the price guard by #282.
 
 ## Rule (decisions D-a .. D-g, approved 2 Nov)
@@ -78,16 +79,18 @@ not change. The guard uses the same rule, numbers and formulas for a **traded** 
   `days.parquet` without the needed columns is not checked (never an error). NO_BHAV_ROW days (`include_no_trade=True`)
   and DHAN days are not checked (Dhan has its own check, `DHAN_PRICE_OFF`).
 - **Two passes.** The rule above on the stored day values (= the audit's list; a missing stored `bhav_high` / `bhav_low`
-  is taken from the bhavcopy row, P323) only gives the **suspect** days. Each of
+  is taken from the bhavcopy row, P323) also marks the days whose stored high / low is outside the false-minute limit
+  (#298, see False minutes) and gives the **suspect** days. Each of
   them is judged again on the bars `load_minute_best` really gives (zero-price and minus-volume bars dropped, regular
   hours, a special session's `end` and its break), with a missing stored bhavcopy price taken from the bhavcopy row. Only a day that is
-  off there too is skipped. The stored values also count bars the loader drops: GILLANDERS 2018-12-14 (1 zero-price bar
+  off there too, or that the false-minute rules leave out (#298), is skipped. The stored values also count bars the loader drops: GILLANDERS 2018-12-14 (1 zero-price bar
   in 109, stored low 0) and DHANI 2023-08-16 (a 420.0 bar outside the session) are good days. On 27 Dec 2026 the audit
   listed 2,009 days: 93 of them have a zero-price bar and 23 more are good on their loaded bars. The `loaded_*` values in
   `attrs["guard"]` are those of the loaded bars. A suspect day without any loaded bar is not skipped.
   The bars judged are the default ones, also when the caller asks for `clean=False` or `regular_hours=False`.
-- A skipped day gets `source` NONE, `reason` `PRICE_OFF_CLOSE` / `PRICE_OFF_HIGHLOW`, `day_flags` `""`; every other
-  column stays. No fallback to another source: the day is left out. `DAY_COLUMNS` does not change.
+- A skipped day gets `source` NONE, `reason` `PRICE_OFF_CLOSE` / `PRICE_OFF_HIGHLOW` (or `PRICE_OUT_OF_RANGE` for a
+  false-minute day, #298), `day_flags` `""`; every other column stays. No fallback to another source: the day is left
+  out. `DAY_COLUMNS` does not change.
 - `day_sources(..., guard=True)` and `load_minute_best(..., guard=True)` (new keyword, last): `guard=False` is the
   rule without the guard. `attrs["guard"]` of both results: the skipped days, columns `date, source, list,
   loaded_close, loaded_high, loaded_low, bhav_close, bhav_last, bhav_high, bhav_low, close_off_pct, hl_off_pct`
@@ -98,7 +101,7 @@ not change. The guard uses the same rule, numbers and formulas for a **traded** 
   out.
 - **Not guarded on purpose:** `decide`, `stock_sources` and `report` stay without the guard. The audit and the report
   use them, so a price-off day stays a loaded day there (counted by its source) and becomes no audit gap; the audit's
-  `price_days.csv` still lists it (#251).
+  `price_days.csv` still lists it (#251), except a `PRICE_OUT_OF_RANGE` day (#298): the audit has no such list.
 
 **Two bar rules (only with `guard=True` in `load_minute_best`):**
 1. **Negative ICICI volume:** `icici_store.load_minute_icici(..., drop_negative_volume=False)` (new keyword, last):
@@ -114,6 +117,46 @@ not change. The guard uses the same rule, numbers and formulas for a **traded** 
    `minute_combined.Context` keeps `special` ({date: kind}) and adds `special_end` ({date: minutes}) and
    `special_break` ({date: (break_start minute, break_end minute)}); a hand-made context without the new field still
    works (no break cut).
+
+## False minutes (#298)
+Single stored minutes can have a price outside NSE's high and low of the day (JNKINDIA 2024-04-30: one 500.00 bar
+with volume 0 against a low of 621.00; PIIND 2015-03-16: one 232.35 bar on a day between 630.40 and 660.50). With
+`guard=True`, on a **traded** KITE / ICICI day only (NO_BHAV_ROW and DHAN days are not checked):
+- **Step of a day:** `STORED_STEP * max(1, |loaded high / stored minute_high|)` (the stored price was rounded to 0.05
+  before the conversion, so one stored step is larger after it); a missing or infinite factor counts as 1. Constants
+  in `price_guard.py`: `STORED_STEP = 0.05`, `RANGE_OFF = 0.01`, `CUT_SHARE = 0.10`, `CUT_CLOSE_OFF = 0.02`, list
+  name `RANGE = "RANGE"` (`day_step`, `false_range`).
+- **A false minute:** `high > bhav_high + max(step, RANGE_OFF * bhav_high)` or
+  `low < bhav_low - max(step, RANGE_OFF * bhav_low)`; exactly on the limit (1e-4 for float noise) is not false. A
+  missing or zero bhavcopy high / low: that side is not checked. Bhavcopy prices are the guard's as today (the stored
+  one, a missing one filled from the bhavcopy row).
+- **The default bars** are the bars `_day_prices` reads (raw, clean, regular hours, no negative ICICI volume). A
+  false minute is dropped **as a whole: a price is never clipped**, because a clipped price is an invented price.
+- **Judging again:** a day without a false minute gets exactly today's rule and result (CLOSE > 5 %, else HIGHLOW >
+  20 %). A day with false minutes is left out when (a) no bar is left; (b) false minutes with volume > 0 are more than
+  `CUT_SHARE` of the day's minutes with volume > 0 (only minutes with volume > 0 count: a minute without a trade
+  carries an old price); (c) the last close of the remaining bars is more than `CUT_CLOSE_OFF` off the smaller
+  distance to the bhavcopy close and LAST (as `price_lists`); or (d) today's rule on the remaining bars (close of the
+  last, highest high, lowest low) says CLOSE or HIGHLOW. Otherwise the day **stays**, without its false minutes; its
+  `source` and `day_flags` do not change, and there is no fallback to another source.
+- **Reason of a left-out day with false minutes:** when today's rule on ALL bars already says CLOSE or HIGHLOW, that
+  list and reason (`PRICE_OFF_CLOSE` / `PRICE_OFF_HIGHLOW`) with the values of all bars, as today; otherwise list
+  `RANGE`, reason `PRICE_OUT_OF_RANGE`, also with the values of all bars. `GUARD_COLUMNS` does not change.
+- **Which days are read:** pass 1 on the stored day values (as today) also marks a day whose stored high or low is
+  outside the limit above; only marked days have their bars read, vectorised per day group (no Python loop over bars),
+  the bars of one year read once.
+- **`attrs["cut"]` of `day_sources`:** a list of dicts in date order for the days that STAY with a cut:
+  `date, source, bars, cut, cut_traded, ts` (`bars` = the day's default bars, `cut` = false minutes dropped,
+  `cut_traded` = those with volume > 0, `ts` = list of the dropped timestamps); empty when none or `guard=False`
+  (plain values, so day tables still join with `pd.concat`).
+- **`load_minute_best`:** drops exactly these timestamps of that source, also with `prices="ours"`, `clean=False` or
+  `regular_hours=False` (the day is judged on the default bars, as today). Its `attrs["cut"]` is an `AttrsTable`
+  with the columns `date, source, bars, cut, cut_traded`, empty with these columns when none. A day left out gives no
+  bar.
+- `guard=False`, `decide`, `stock_sources`, `report`, `price_lists`, `loaded_values`, `_day_prices`, `audit_prices.py`,
+  the audit and every store are unchanged.
+- **Why:** NSE's high and low are known only after the close: they remove false prices and are never a signal (the
+  loader stays read only, for a backtest). A false minute is dropped, never clipped.
 
 ## Joining several stocks (P320)
 `pd.concat([load_minute_best(a), load_minute_best(b)])` works; the joined table has no `attrs`, so read each stock's
@@ -131,7 +174,8 @@ table, with anything, is one True / False (use `.eq()`, `.ne()` or `.equals()` t
     Dhan row).
 
   The key is a security_id or any symbol / ISIN the stock ever had (`minute_store.resolve`). `attrs["security_id"]`
-  holds the id; `attrs["guard"]` holds the skipped days (see Price guard; empty when none or `guard=False`).
+  holds the id; `attrs["guard"]` holds the skipped days (see Price guard; empty when none or `guard=False`);
+  `attrs["cut"]` holds the days that stay with false minutes cut (see False minutes; empty when none or `guard=False`).
 - **`load_minute_best(key, start=None, end=None, prices="raw"|"ours", clean=True, regular_hours=True,
   include_no_trade=False, folder=None, context=None, guard=True)`** returns the columns `ts, open, high, low, close,
   volume, security_id, symbol, source, day_flags`, in `ts` order.
@@ -143,8 +187,10 @@ table, with anything, is one True / False (use `.eq()`, `.ne()` or `.equals()` t
   - The conversion, `prices` and `clean` are the existing loaders'; nothing is re-implemented. A Dhan zero-volume bar
     (a fill bar, a minute without a trade) stays with volume 0, as Kite's zero-volume bars do today.
   - `attrs["days"]` holds the day table, `attrs["clean"]` the clean counts per source (`DHAN` only when DHAN days
-    were loaded), `attrs["guard"]` the skipped days (empty when none or `guard=False`) and
-    `attrs["negative_volume_dropped"]` the dropped negative-volume ICICI bars (0 when none).
+    were loaded), `attrs["guard"]` the skipped days (empty when none or `guard=False`), `attrs["cut"]` the days that
+    stay with false minutes cut (an `AttrsTable`, columns `date, source, bars, cut, cut_traded`, empty with these
+    columns when none or `guard=False`) and `attrs["negative_volume_dropped"]` the dropped negative-volume ICICI bars
+    (0 when none).
   - It raises `NoMinuteData` when no day has bars (the text gives the count the price guard left out, if any).
 - **`decide(traded, kite, icici, ctx=None, dhan=None)`** is the rule as a pure function on plain frames (the tests
   use it); without the price guard. `dhan` is Dhan's day rows (or None). `traded_days(rows)` is the trading-day rule.

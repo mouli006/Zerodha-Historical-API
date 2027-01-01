@@ -158,7 +158,7 @@ no F&O imports). Tests: `tests/test_audit_prices.py` (18). Runs with `equity`, i
 - **Measures:** close_off = min(|close / NSE close − 1|, |close / NSE LAST − 1|) (NSE close is a 30-minute average);
   hl_off = max(|high / NSE high − 1|, |low / NSE low − 1|).
 - **Lists:** CLOSE = close_off > 5 %; HIGHLOW = hl_off > 20 % with close_off ≤ 5 %; one report line counts close_off > 2 %.
-- **The loader leaves out these days (#282):** the combined loader's price guard (`price_guard.py`) uses the same rule and skips the days of `price_days.csv` that are also off on the bars it really gives (2,009 listed on 27 Dec, 116 of them good: a zero-price bar, a bar outside the session or a missing stored NSE close made the stored day value wrong). The audit still lists all of them and gets no new gap.
+- **The loader leaves out these days (#282):** the combined loader's price guard (`price_guard.py`) uses the same rule and skips the days of `price_days.csv` that are also off on the bars it really gives (2,009 listed on 27 Dec, 116 of them good: a zero-price bar, a bar outside the session or a missing stored NSE close made the stored day value wrong). Since #298 the loader first drops the false minutes of a day: a listed day that is good again without them is loaded (PIIND 2015-03-16), and a day can be left out as `PRICE_OUT_OF_RANGE` that is not in `price_days.csv`. The audit's own lists do not change: it still lists all of its days and gets no new gap.
 - **Reasons** (first match wins; ratios tried = close / close, close / LAST, high / high, low / low; a target within 2 %
   of 1.0 is never used):
 

@@ -303,11 +303,11 @@ def test_price_limits_close_high_low(fresh):
     t = mc.day_sources(s, days[0], days[-1], folder=f).set_index("date")
     assert t.loc[days[0], "source"] == "ICICI" and t.loc[days[0], "reason"] == "NO_KITE_FOLDER"
     assert (t.loc[days[1], "source"], t.loc[days[1], "reason"]) == ("NONE", "PRICE_OFF_CLOSE")
-    assert t.loc[days[2], "source"] == "ICICI"                         # high 19 % off: loads
-    assert t.loc[days[3], "source"] == "ICICI"                         # low 19 % off: loads
+    assert (t.loc[days[2], "source"], t.loc[days[2], "reason"]) == ("NONE", "PRICE_OUT_OF_RANGE")   # high 19 % off: false minutes
+    assert (t.loc[days[3], "source"], t.loc[days[3], "reason"]) == ("NONE", "PRICE_OUT_OF_RANGE")   # low 19 % off: false minutes
     assert (t.loc[days[4], "source"], t.loc[days[4], "reason"]) == ("NONE", "PRICE_OFF_HIGHLOW")
     assert (t.loc[days[5], "source"], t.loc[days[5], "reason"]) == ("NONE", "PRICE_OFF_HIGHLOW")
-    assert set(skipped(t)["date"]) == {days[1], days[4], days[5]}
+    assert set(skipped(t)["date"]) == {days[1], days[2], days[3], days[4], days[5]}
 
 
 # ---- (5) close far from NSE close but near LAST ----
@@ -371,7 +371,7 @@ def test_guard_false_is_the_old_result(fresh):
     assert t_no.attrs["security_id"] == s
     m_no = mc.load_minute_best(s, d0, d2, folder=f, guard=False)
     assert set(m_no["ts"].dt.date) == {d0, bad, d2}
-    assert set(m_no.attrs) == {"days", "clean", "guard", "negative_volume_dropped"}
+    assert set(m_no.attrs) == {"days", "clean", "guard", "cut", "negative_volume_dropped"}
     assert len(m_no.attrs["guard"]) == 0 and m_no.attrs["negative_volume_dropped"] == 0
     direct = st.load_minute_icici(s, d0, d2, folder=f)
     pd.testing.assert_frame_equal(m_no[mc.BAR_COLUMNS[:-1]].reset_index(drop=True),
@@ -473,8 +473,8 @@ def test_guard_list_equals_audit_price_check(fresh):
         elif kind == 4:
             ll = bl * (1 - rng.uniform(0.21, 0.40))
         elif kind == 5:
-            lh = bh * (1 + rng.uniform(0.10, 0.19))
-            ll = bl * (1 - rng.uniform(0.10, 0.19))
+            lh = bh * (1 + rng.uniform(0.002, 0.009))     # within the false-minute limit (#298)
+            ll = bl * (1 - rng.uniform(0.002, 0.009))
         lh, ll = max(lh, lc), min(ll, lc)
         if i % 2 == 0:
             rows.append(kite_day(f, s, day, close=lc, high=lh, low=ll,

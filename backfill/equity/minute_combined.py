@@ -10,12 +10,16 @@ One source per stock-day, never mixed:
     NONE   otherwise, with a reason "<kite part>+<icici part>" (plus "+<dhan part>" when Dhan has a row)
 The price guard (#282, price_guard.py; day_sources / load_minute_best, guard=True by default) can still leave out a
 traded KITE / ICICI day that loads at a price off the bhavcopy: it becomes NONE / PRICE_OFF_CLOSE or PRICE_OFF_HIGHLOW
-with no flags and no fallback. decide, stock_sources and report stay without the guard.
+with no flags and no fallback. #298 adds false minutes: a bar high / low outside NSE's high / low of the day (rule in
+price_guard.py) is dropped as a whole (never clipped) and the day is judged again on the bars left; a day that stays
+keeps its source and day_flags without those bars (attrs["cut"]), a day left out becomes NONE / PRICE_OUT_OF_RANGE
+(list RANGE) unless today's rule already lists it. decide, stock_sources and report stay without the guard.
 Trading days are the bhavcopy's (EQ / BE / BZ row with volume > 0 of one of the stock's ISINs). A day with minutes
 but no such row is NO_BHAV_ROW: not loaded unless include_no_trade=True.
 
     day_sources(key, start, end)        one row per day: the source, the reason and every side's labels
-    load_minute_best(key, start, end)   bars of the chosen source per day (the existing loaders' conversion)
+    load_minute_best(key, start, end)   bars of the chosen source per day (the existing loaders' conversion; false
+                                        minutes of the days that stay are left out)
     python -m backfill.equity.minute_combined report [--folder F] [--out DIR] [--stocks A,B]
 
 The loaders must not run while equity_minute.py update / download / a fix-*, icici_minute.py download or
@@ -65,6 +69,7 @@ ICICI_MIXED = "ICICI_MIXED_SERIES"                   # an ICICI day of two serie
 DUPLICATE_TS = "DUPLICATE_TIMESTAMPS"                # a loaded day still holding a timestamp twice: dropped (net)
 PRICE_OFF_CLOSE = "PRICE_OFF_CLOSE"                  # the price guard (#282, price_guard.py) left the day out
 PRICE_OFF_HIGHLOW = "PRICE_OFF_HIGHLOW"
+PRICE_OUT_OF_RANGE = "PRICE_OUT_OF_RANGE"            # left out for false minutes (list RANGE), #298
 GUARD_COLUMNS = ["date", "source", "list", "loaded_close", "loaded_high", "loaded_low", "bhav_close",
                  "bhav_last", "bhav_high", "bhav_low", "close_off_pct", "hl_off_pct"]
 GUARD_KITE_COLUMNS = ["date", "kind", "ratio", "kite_multiplier", "kite_difference", "minute_scale",
@@ -384,9 +389,10 @@ def _bhav_prices(rows):
     return r.sort_values("volume", ascending=False, kind="stable").drop_duplicates("date").set_index("date")[cols]
 
 
-def _day_prices(folder, sid, src, dates, ctx):
-    """Frame close / high / low by date: the prices of the given days (all of source src) on the bars load_minute_best
-    gives (prices="raw", clean, regular hours, no ICICI bar with a negative volume). A day without a bar has no row."""
+def _day_bars(folder, sid, src, dates, ctx):
+    """Frame ts / close / high / low / volume of the default bars of the given days (prices="raw", clean, regular
+    hours, no ICICI bar with a negative volume; the bars _day_prices reads), sorted by ts. A day without a bar has no
+    row. Bars of one year are read once."""
     special, ends, breaks = ctx.get("special") or {}, ctx.get("special_end") or {}, ctx.get("special_break") or {}
     loader, extra = (ms.load_minute, {}) if src == KITE else (st.load_minute_icici, {"drop_negative_volume": True})
     parts = []
@@ -401,25 +407,49 @@ def _day_prices(folder, sid, src, dates, ctx):
         m = m[m["ts"].dt.date.isin(days).to_numpy()]
         m = m[_in_session(m["ts"], {d for d in days if d in special}, ends, breaks)] if len(m) else m
         if len(m):
-            m = m.sort_values("ts", kind="stable")
-            parts.append(m.groupby(m["ts"].dt.date).agg({"close": "last", "high": "max", "low": "min"}))
-    return pd.concat(parts) if parts else pd.DataFrame(columns=["close", "high", "low"], dtype=float)
+            parts.append(m[["ts", "close", "high", "low", "volume"]])
+    if not parts:
+        return pd.DataFrame(columns=["ts", "close", "high", "low", "volume"])
+    return pd.concat(parts, ignore_index=True).sort_values("ts", kind="stable").reset_index(drop=True)
+
+
+def _day_prices(folder, sid, src, dates, ctx):
+    """Frame close / high / low by date: the prices of the given days (all of source src) on the bars load_minute_best
+    gives (prices="raw", clean, regular hours, no ICICI bar with a negative volume). A day without a bar has no row."""
+    m = _day_bars(folder, sid, src, dates, ctx)
+    if not len(m):
+        return pd.DataFrame(columns=["close", "high", "low"], dtype=float)
+    return m.groupby(m["ts"].dt.date).agg({"close": "last", "high": "max", "low": "min"})
+
+
+def _skip_row(dt, src, lst, lc, lh, ll, bc, last, bh, bl, co, hl):
+    """One skipped day of GUARD_COLUMNS."""
+    return {"date": dt, "source": src, "list": str(lst), "loaded_close": float(lc),
+            "loaded_high": float(lh), "loaded_low": float(ll), "bhav_close": float(bc),
+            "bhav_last": float(last), "bhav_high": float(bh), "bhav_low": float(bl),
+            "close_off_pct": round(float(co) * 100, 2), "hl_off_pct": round(float(hl) * 100, 2)}
 
 
 def _guard_side(folder, sid, src, d, want, bhav, ctx):
-    """The skipped days (dicts of GUARD_COLUMNS) of source src among the dates want; d = its days.parquet frame, bhav =
-    _bhav_prices. Two passes of price_guard.price_lists: (1) on the stored day values, the audit's rule, which gives
-    the suspect days (a missing stored bhavcopy high / low taken from bhav, P323); (2) only these, on the bars the
-    loader gives, every missing stored bhavcopy price taken from bhav. A bhavcopy price of 0 counts as missing (P324).
-    The stored day values also count bars the loader drops (a zero price, a bar outside the session), so pass 1 alone
-    would skip good days (GILLANDERS 2018-12-14, DHANI 2023-08-16). A days.parquet without the needed columns is not
-    checked, and a suspect day without a loaded bar is not skipped (never an error)."""
+    """The skipped days (dicts of GUARD_COLUMNS) and the cut days (dicts of date, source, bars, cut, cut_traded, ts: the
+    days that STAY with false minutes dropped, #298) of source src among the dates want; d = its days.parquet frame,
+    bhav = _bhav_prices. Two passes: (1) on the stored day values, price_guard.price_lists (the audit's rule, which
+    gives the suspect days; a missing stored bhavcopy high / low taken from bhav, P323) and price_guard.false_range
+    (the stored high / low outside the limit of rule 2); (2) only these, on the default bars the loader gives
+    (_day_bars), every missing stored bhavcopy price taken from bhav. A bhavcopy price of 0 counts as missing (P324).
+    A false minute is dropped as a whole, never clipped. A day without a false minute gets exactly today's result; a
+    day with false minutes is left out when no bar is left, false traded minutes are more than CUT_SHARE of the
+    traded minutes, the last close of the remaining bars is more than CUT_CLOSE_OFF off, or today's rule on the
+    remaining bars says CLOSE / HIGHLOW; otherwise it stays with the false minutes cut. The stored day values also
+    count bars the loader drops (a zero price, a bar outside the session), so pass 1 alone would skip good days
+    (GILLANDERS 2018-12-14, DHANI 2023-08-16). A days.parquet without the needed columns is not checked, and a
+    suspect day without a loaded bar is not skipped (never an error)."""
     need = GUARD_KITE_COLUMNS if src == KITE else GUARD_ICICI_COLUMNS
     if d is None or not len(d) or any(c not in d for c in need):
-        return []
+        return [], []
     d = d[d["date"].isin(want)].drop_duplicates("date", keep="last").reset_index(drop=True)
     if not len(d):
-        return []
+        return [], []
 
     def nse(f, c, fill=False):
         x = pd.to_numeric(f[f"bhav_{c}"], errors="coerce").to_numpy(float)
@@ -427,29 +457,72 @@ def _guard_side(folder, sid, src, d, want, bhav, ctx):
 
     last = bhav["last"].reindex(d["date"]).to_numpy(float)
     lc, lh, ll = pg.loaded_values(src, d)
-    d = d[pg.price_lists(lc, lh, ll, nse(d, "close"), last, nse(d, "high", fill=True),
-                         nse(d, "low", fill=True))[2] != ""]
+    step = pg.day_step(lh, pd.to_numeric(d["minute_high"], errors="coerce").to_numpy(float))
+    th, tl = nse(d, "high", fill=True), nse(d, "low", fill=True)
+    marked = pg.price_lists(lc, lh, ll, nse(d, "close"), last, th, tl)[2] != ""
+    marked |= pg.false_range(lh, ll, th, tl, step)
+    d, step = d[marked].reset_index(drop=True), step[marked]
     if not len(d):
-        return []
-    got = _day_prices(folder, sid, src, set(d["date"]), ctx)
-    d = d[d["date"].isin(set(got.index))].reset_index(drop=True)
-    lc, lh, ll = (got[c].reindex(d["date"]).to_numpy(float) for c in ("close", "high", "low"))
+        return [], []
+    bars = _day_bars(folder, sid, src, set(d["date"]), ctx)
+    if not len(bars):
+        return [], []
+    day = bars["ts"].dt.date
+    groups = {k: g for k, g in bars.groupby(day, sort=False)}
+    have = np.array([dt in groups for dt in d["date"]], bool)
+    d, step = d[have].reset_index(drop=True), step[have]
+    if not len(d):
+        return [], []
     last = bhav["last"].reindex(d["date"]).to_numpy(float)
     bc, bh, bl = (nse(d, c, fill=True) for c in ("close", "high", "low"))
-    co, hl, lst = pg.price_lists(lc, lh, ll, bc, last, bh, bl)
-    return [{"date": d.at[i, "date"], "source": src, "list": str(lst[i]), "loaded_close": float(lc[i]),
-             "loaded_high": float(lh[i]), "loaded_low": float(ll[i]), "bhav_close": float(bc[i]),
-             "bhav_last": float(last[i]), "bhav_high": float(bh[i]), "bhav_low": float(bl[i]),
-             "close_off_pct": round(float(co[i]) * 100, 2), "hl_off_pct": round(float(hl[i]) * 100, 2)}
-            for i in np.nonzero(lst != "")[0]]
+    all_px = bars.groupby(day).agg({"close": "last", "high": "max", "low": "min"}).reindex(d["date"])
+    lc_all, lh_all, ll_all = (all_px[c].to_numpy(float) for c in ("close", "high", "low"))
+    co_all, hl_all, lst_all = pg.price_lists(lc_all, lh_all, ll_all, bc, last, bh, bl)
+    skipped, cuts = [], []
+    for i in range(len(d)):
+        dt = d.at[i, "date"]
+        g = groups[dt]
+        h = g["high"].to_numpy(float)
+        lo = g["low"].to_numpy(float)
+        v = g["volume"].to_numpy(float)
+        false = pg.false_range(h, lo, bh[i], bl[i], step[i])
+        if not false.any():
+            if lst_all[i] != "":
+                skipped.append(_skip_row(dt, src, lst_all[i], lc_all[i], lh_all[i], ll_all[i], bc[i], last[i], bh[i],
+                                         bl[i], co_all[i], hl_all[i]))
+            continue
+        rem = ~false
+        cut = int(false.sum())
+        cut_traded = int((false & (v > 0)).sum())
+        traded = int((v > 0).sum())
+        if rem.any():
+            co_r, _, lst_r = pg.price_lists(
+                np.array([g["close"].to_numpy(float)[rem][-1]]), np.array([h[rem].max()]),
+                np.array([lo[rem].min()]), np.array([bc[i]]), np.array([last[i]]), np.array([bh[i]]),
+                np.array([bl[i]]))
+            co_r, lst_r = float(co_r[0]), str(lst_r[0])
+        else:
+            co_r, lst_r = np.nan, ""
+        left_out = (not rem.any()) or (cut_traded > pg.CUT_SHARE * traded + 1e-9) or \
+            (np.isfinite(co_r) and co_r > pg.CUT_CLOSE_OFF) or (lst_r != "")
+        if left_out:
+            lst = str(lst_all[i]) if lst_all[i] != "" else pg.RANGE
+            skipped.append(_skip_row(dt, src, lst, lc_all[i], lh_all[i], ll_all[i], bc[i], last[i], bh[i], bl[i],
+                                     co_all[i], hl_all[i]))
+        else:
+            cuts.append({"date": dt, "source": src, "bars": int(len(g)), "cut": cut, "cut_traded": cut_traded,
+                         "ts": list(g.loc[false, "ts"])})
+    return skipped, cuts
 
 
 def _apply_guard(folder, sid, table, rows, ctx):
-    """The price guard (#282) on a day table: a traded day whose source is KITE or ICICI and whose loaded prices are
-    off the bhavcopy (_guard_side; CLOSE > 5 %, else HIGHLOW > 20 %) becomes NONE with reason PRICE_OFF_CLOSE /
-    PRICE_OFF_HIGHLOW and no flags, every other column kept, no fallback to another source. NO_BHAV_ROW and DHAN days
-    are not checked. Returns (the skipped days as a list of dicts in date order, day table)."""
-    skipped = []
+    """The price guard (#282, #298) on a day table: a traded day whose source is KITE or ICICI and whose loaded prices
+    are off the bhavcopy (_guard_side; CLOSE > 5 %, else HIGHLOW > 20 %) or, with false minutes, left out (list RANGE,
+    reason PRICE_OUT_OF_RANGE) becomes NONE with reason PRICE_OFF_CLOSE / PRICE_OFF_HIGHLOW / PRICE_OUT_OF_RANGE and no
+    flags, every other column kept, no fallback to another source. A day that stays with false minutes cut keeps every
+    column. NO_BHAV_ROW and DHAN days are not checked. Returns (the skipped days as a list of dicts in date order, the
+    cut days as a list of dicts in date order, day table)."""
+    skipped, cuts = [], []
     if len(table):
         traded, bhav = table["traded"].astype(bool), None
         for src, path, cols in ((KITE, ms.stock_dir(folder, sid), GUARD_KITE_COLUMNS),
@@ -457,28 +530,38 @@ def _apply_guard(folder, sid, table, rows, ctx):
             want = set(table.loc[traded & (table["source"] == src), "date"])
             if want:
                 bhav = _bhav_prices(rows) if bhav is None else bhav
-                skipped += _guard_side(folder, sid, src, read_side(path, cols), want, bhav, ctx)
-    if not skipped:
-        return skipped, table
+                sk, cu = _guard_side(folder, sid, src, read_side(path, cols), want, bhav, ctx)
+                skipped += sk
+                cuts += cu
     skipped.sort(key=lambda x: x["date"])
+    cuts.sort(key=lambda x: x["date"])
+    if not skipped:
+        return skipped, cuts, table
     out = table.copy()
-    reason_of = {x["date"]: PRICE_OFF_CLOSE if x["list"] == pg.CLOSE else PRICE_OFF_HIGHLOW for x in skipped}
+    reason_of = {x["date"]: PRICE_OFF_CLOSE if x["list"] == pg.CLOSE else
+                 PRICE_OUT_OF_RANGE if x["list"] == pg.RANGE else PRICE_OFF_HIGHLOW for x in skipped}
     hit = out["traded"].astype(bool) & out["date"].isin(set(reason_of)) & out["source"].isin([KITE, ICICI])
     out.loc[hit, "reason"] = [reason_of[x] for x in out.loc[hit, "date"]]
     out.loc[hit, "source"] = NONE
     out.loc[hit, "day_flags"] = ""
-    return skipped, out
+    return skipped, cuts, out
 
 
 def day_sources(key, start=None, end=None, folder=None, context=None, guard=True):
     """The day table (DAY_COLUMNS) of one company from start to end (dates, inclusive); key = security_id or any
     symbol / ISIN it ever had. attrs["security_id"] holds the id. guard=True (default): the price guard (#282,
     price_guard.py) leaves a traded KITE / ICICI day off the bhavcopy (CLOSE > 5 %, else HIGHLOW > 20 %) out: source
-    NONE, reason PRICE_OFF_CLOSE / PRICE_OFF_HIGHLOW, day_flags ""; attrs["guard"] holds the skipped days as a list of
-    dicts (keys GUARD_COLUMNS: date, source, list, loaded_close, loaded_high, loaded_low, bhav_close, bhav_last,
-    bhav_high, bhav_low, close_off_pct, hl_off_pct; plain values, so that day tables can be joined with pd.concat),
-    empty when none or guard=False. A day is skipped only when the bars the loader gives are off, not only its stored
-    day values. NO_BHAV_ROW and DHAN days are not checked; a days.parquet without the needed columns is not checked."""
+    NONE, reason PRICE_OFF_CLOSE / PRICE_OFF_HIGHLOW, day_flags ""; and (#298) drops a false minute (high / low outside
+    the bhavcopy high / low by more than max(step, RANGE_OFF * bhav price)), judging the day again on the bars left: a
+    day left out becomes NONE with reason PRICE_OUT_OF_RANGE (list RANGE) when today's rule does not list it, a day that
+    stays keeps its source and day_flags without those bars. attrs["guard"] holds the skipped days as a list of dicts
+    (keys GUARD_COLUMNS: date, source, list, loaded_close, loaded_high, loaded_low, bhav_close, bhav_last, bhav_high,
+    bhav_low, close_off_pct, hl_off_pct; plain values, so that day tables can be joined with pd.concat), empty when
+    none or guard=False; attrs["cut"] holds the days that STAY with false minutes cut as a list of dicts in date order
+    (keys date, source, bars, cut, cut_traded, ts: bars = the day's default bars, cut = false minutes dropped, cut_traded
+    = those with volume > 0, ts = their timestamps), empty when none or guard=False. A day is skipped only when the
+    bars the loader gives are off, not only its stored day values. NO_BHAV_ROW and DHAN days are not checked; a
+    days.parquet without the needed columns is not checked."""
     folder = folder or config.equity_data_dir()
     a = sm.as_date(start) if start else None
     b = sm.as_date(end) if end else None
@@ -490,11 +573,12 @@ def day_sources(key, start=None, end=None, folder=None, context=None, guard=True
     ctx = context or Context(folder)
     out = stock_sources(folder, sid, traded_days(rows), ctx, a, b)
     if guard:
-        g, out = _apply_guard(folder, sid, out, rows, ctx.of(sid) or {})
+        g, cuts, out = _apply_guard(folder, sid, out, rows, ctx.of(sid) or {})
     else:
-        g = []
+        g, cuts = [], []
     out.attrs["security_id"] = sid
     out.attrs["guard"] = g
+    out.attrs["cut"] = cuts
     return out
 
 
@@ -507,13 +591,16 @@ def load_minute_best(key, start=None, end=None, prices="raw", clean=True, regula
     session with an end time, bars at or after it are dropped too (end exclusive) when guard=True. include_no_trade:
     also the NO_BHAV_ROW days. guard=True (default): the price guard (#282, see day_sources) leaves price-off KITE /
     ICICI days out, the ICICI bars with a negative volume are dropped (icici_store.load_minute_icici
-    drop_negative_volume=True) and the special-session end cuts later bars; guard=False is the rule without these
-    three; the guard judges a day on the default bars, also with clean=False or regular_hours=False. The results of
-    several stocks can be joined with pd.concat (the joined table has no attrs). attrs["days"] = the day table,
-    attrs["clean"] = {source: clean counts} (DHAN only when DHAN days were loaded), attrs["guard"] = the skipped days (a
-    DataFrame, GUARD_COLUMNS, empty when none or guard=False), attrs["negative_volume_dropped"] = the dropped ICICI
-    bars (0 when none). A Dhan zero-volume bar is a minute without a trade: it stays with volume 0. NoMinuteData when
-    no day has bars (the text says how many days the price guard left out, if any)."""
+    drop_negative_volume=True), the special-session end cuts later bars, and (#298) the timestamps of the false minutes
+    of the days that STAY with a cut (day_sources attrs["cut"]) are dropped exactly, also with prices="ours",
+    clean=False or regular_hours=False; guard=False is the rule without these; the guard judges a day on the default
+    bars, also with clean=False or regular_hours=False. The results of several stocks can be joined with pd.concat (the
+    joined table has no attrs). attrs["days"] = the day table, attrs["clean"] = {source: clean counts} (DHAN only when
+    DHAN days were loaded), attrs["guard"] = the skipped days (a DataFrame, GUARD_COLUMNS, empty when none or
+    guard=False), attrs["cut"] = the days that stay with false minutes cut (an AttrsTable, columns date, source, bars,
+    cut, cut_traded, empty with these columns when none or guard=False), attrs["negative_volume_dropped"] = the dropped
+    ICICI bars (0 when none). A Dhan zero-volume bar is a minute without a trade: it stays with volume 0. NoMinuteData
+    when no day has bars (the text says how many days the price guard left out, if any)."""
     if prices not in PRICES:
         raise ValueError(f"prices must be one of {', '.join(PRICES)}")
     folder = folder or config.equity_data_dir()
@@ -521,6 +608,7 @@ def load_minute_best(key, start=None, end=None, prices="raw", clean=True, regula
     days = day_sources(key, start, end, folder, context, guard=guard)
     sid = days.attrs["security_id"]
     skipped = pd.DataFrame(days.attrs.get("guard") or [], columns=GUARD_COLUMNS)
+    cuts = days.attrs.get("cut") or []
     use = days if include_no_trade else days[days["traded"]]
     parts, cleaned, neg_dropped = [], {}, 0
     for src, loader in ((KITE, ms.load_minute), (ICICI, st.load_minute_icici), (DHAN, ds.load_minute_dhan)):
@@ -544,6 +632,13 @@ def load_minute_best(key, start=None, end=None, prices="raw", clean=True, regula
             msg += f" The price guard left out {len(skipped)} day{'s' if len(skipped) != 1 else ''}."
         raise ms.NoMinuteData(msg)
     out = pd.concat(parts, ignore_index=True)
+    if cuts:                             # #298: the false minutes of the days that stay, of their own source
+        drop = np.zeros(len(out), bool)
+        for src in (KITE, ICICI):        # one look-up per source, not per day
+            ts = [x for e in cuts if e["source"] == src for x in e["ts"]]
+            if ts:
+                drop |= (out["source"] == src).to_numpy() & out["ts"].isin(ts).to_numpy()
+        out = out[~drop]
     dup = set(out.loc[out["ts"].duplicated(keep=False), "ts"].dt.date)
     if dup:                              # the net: never a timestamp twice (the day becomes NONE)
         out = out[~out["ts"].dt.date.isin(dup)]
@@ -564,7 +659,9 @@ def load_minute_best(key, start=None, end=None, prices="raw", clean=True, regula
     out = out.sort_values("ts", kind="stable").reset_index(drop=True)[BAR_COLUMNS]
     table = AttrsTable(days)
     table.attrs = days.attrs
-    out.attrs = {"days": table, "clean": cleaned, "guard": AttrsTable(skipped),
+    cut_cols = ["date", "source", "bars", "cut", "cut_traded"]
+    cut_table = AttrsTable(pd.DataFrame([{c: e[c] for c in cut_cols} for e in cuts], columns=cut_cols))
+    out.attrs = {"days": table, "clean": cleaned, "guard": AttrsTable(skipped), "cut": cut_table,
                  "negative_volume_dropped": neg_dropped}
     return out
 

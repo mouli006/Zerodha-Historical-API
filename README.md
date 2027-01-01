@@ -831,11 +831,13 @@ python icici_minute.py checks --rederive        # the stored days' checks derive
   day adjusted for a later bonus, for example, is refused);
 - otherwise nothing, with a reason.
 
-The **price guard** (`guard=True`, the default) leaves out a Kite or ICICI day whose loaded close is more than 5 % off
-the bhavcopy close and LAST, or, with the close within 5 %, whose high or low is more than 20 % off: the day becomes
-`NONE` with reason `PRICE_OFF_CLOSE` or `PRICE_OFF_HIGHLOW`, with no fallback to another source (`guard=False` is the
-rule without the guard). With the guard, an ICICI bar with a negative volume is dropped too, and on a special-session
-day the calendar's `end` time cuts later bars.
+The **price guard** (`guard=True`, the default) drops false minutes (a bar high or low outside NSE's high / low of
+the day by more than max(stored step, 1 % of the price)) and judges the day again on the bars left: a day that stays
+keeps its source without those bars; a day left out becomes `NONE` with reason `PRICE_OFF_CLOSE` or `PRICE_OFF_HIGHLOW`
+(loaded close more than 5 % off the bhavcopy close and LAST, or, with the close within 5 %, high or low more than
+20 % off) or `PRICE_OUT_OF_RANGE` (false minutes left too many / no bar / last close off / remaining bars off), with no
+fallback to another source (`guard=False` is the rule without the guard). With the guard, an ICICI bar with a negative
+volume is dropped too, and on a special-session day the calendar's `end` time cuts later bars.
 
 ```python
 from backfill.equity.minute_combined import day_sources, load_minute_best
