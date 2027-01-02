@@ -805,6 +805,7 @@ python icici_minute.py status                   # progress, calls used today, st
 python icici_minute.py coverage                 # which kite_gaps.csv rows are now filled
 python icici_minute.py plan --market-wide 2 --dry-run   # what a new work list would add; writes nothing
 python icici_minute.py checks --rederive        # the stored days' checks derived again (a dry run; --apply writes, with a backup)
+python icici_minute.py fix-day-factor           # single days whose minutes are on another allowed scale than their level (a dry run; --apply --expect N writes, with a backup)
 ```
 
 - ICICI allows about 5,000 calls a day, and one call covers 1-2 trading days, so the whole list takes several weeks

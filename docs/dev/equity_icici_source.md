@@ -204,9 +204,46 @@ not used. `requests` calls only these three endpoints (a test checks that no oth
   when the day-candle share is above `DAY_OFF_SHARE`. Re-fetching its 22 days is a later, separate data step.
 - **`status`** adds "Answer guard: FAILED chunks MIXED_SERIES n, TOO_MANY_BARS n, DAY_MISMATCH n, DUPLICATE_DATES n;
   stored days MIXED_SERIES n (not loaded), DUPLICATE_MINUTE n (last copy used)".
-- Not handled here (P165): scale blips on stored minute days (S001446 2015-01-01/02/05 minutes x5 at scale 1.0,
-  S000714 2016-01-01 x1 at scale 2.0, S000934 2017-07-10) and ICICI's unadjusted day candles on 2015-10-01 / 10-05 /
-  11-11.
+- Not handled here (P165): ICICI's unadjusted day candles on 2015-10-01 / 10-05 / 11-11. The single-day scale blips
+  of stored minute days (S001446 2015-01-01/02/05 minutes x5 at scale 1.0, S000714 2016-01-01 x1 at scale 2.0) are
+  handled by the day factor rule below (`#300`); the outage day 2017-07-10 (S000934 and five others) is not: ICICI
+  has only 2-36 bars and a small part of the volume, so the volume condition refuses it and it stays skipped.
+
+## Day factor (#300)
+
+A single stored day can have its minutes on another allowed scale than its day-candle level. Evidence: BRITANNIA
+2015-01-01 (the day candle is raw, the minutes are divided by 2 for the 2018 split: the level measures 1.0 and the
+minutes load at half price), HATHWAY 2015-01-01..05 (3 days at 5 before a long level 1.0; `md.levels` smooths the
+short level away) and ALLCARGO 2016-01-01 (the minutes are raw while the level is 2). `price_guard` skips such days.
+
+- **Rule** (`day_scale_fixes(d, factors, sid)` in `icici_download.py`, pure): a day is fixed only when ALL holds:
+  1. it has minutes (`minute_rows > 0`) and its own ICICI day candle (a day without one keeps its neighbour's level,
+     as before), every minute and bhavcopy price and volume is finite and above 0, and it is
+     not `MIXED_SERIES`;
+  2. at its stored `icici_scale` it is listed by `price_guard.price_lists` (CLOSE or HIGHLOW);
+  3. the candidates are `allowed_scales(factors, sid, day)` only, without those within 5 % of the stored scale (never
+     a factor calculated from the prices);
+  4. a candidate fits when `minute_close`, `minute_high` and `minute_low` times it are each within `PRICE_TOL` (2 %)
+     of the bhavcopy close, high and low (`scale_ok`), and `minute_volume / candidate` is within `DAY_VOLUME_TOL`
+     (5 %) of `bhav_volume`;
+  5. exactly one candidate fits (none or two: no change).
+- `derive` applies the fixes after the levels: `icici_scale = candidate`, `icici_volume_scale = round(1 / candidate, 6)`,
+  note `day factor A -> B (the day's minutes are on another scale than its level)`. `icici_scale_measured`, the levels
+  of other days and every non-hit day stay as before; the hit day's labels use the new scales and it gets no
+  `SCALE_STEP` from this change.
+- **Command** `python icici_minute.py fix-day-factor [--apply --expect N] [--folder]` (`fix_day_factor(folder, apply, expect, now, log)`):
+  offline; reads only the stored `days.parquet` files and the factors. For every stored stock it prints one line per
+  hit day (security_id, symbol, date, factor, volume factor, loaded close old -> new, bhavcopy close, check old -> new)
+  and the day / stock counts. It changes only `icici_scale`, `icici_volume_scale`, `check` (the four price / volume
+  labels recalculated, the other labels kept in `CHECKS` order, none = OK) and `note` (the new note added after the
+  existing one; an old "volume level" remark is dropped, it is no longer true). `--apply` needs `--expect N`, the count
+  of days the dry run found (D46): another count writes nothing (exit 1). It backs up the changed `days.parquet` files and `check/` to `archive/dayfactor_<time>/`,
+  writes the stocks with a hit all or nothing (restored on an error) and runs `rebuild_checks(folder)`; zero hits
+  writes nothing and makes no backup. The year files and `icici_day.parquet` are never written. It refuses on the
+  store lock or `equity_update.lock` (exit 2) as `checks --rederive`.
+- **Limits:** only one day at a time; days not listed at the stored scale (close within 5 %, high / low within 20 %),
+  days with two fitting allowed scales, days whose needed factor is not in `allowed_scales`, and days with zero /
+  missing prices or volumes are left unchanged. A day whose level itself is wrong over a longer period is not fixed.
 
 ## Store layout
 `<folder>/equity_1min_icici/data/<security_id>/` holds:
@@ -346,8 +383,8 @@ One source per day, never mixed; Kite wins when both have the day.
 
 ## CLI and exit codes
 `plan [--market-wide 1|2|3] [--offline] [--dry-run]`, `download [--priority N] [--symbols A,B] [--limit N] [--max-calls 4800]
-[--days-per-stock N] [--speed 90]`, `status [--max-calls N]`, `checks [--rederive [--apply]]`, `coverage`, `show KEY [--days N]`, each with
-`--folder` (absolute).
+[--days-per-stock N] [--speed 90]`, `status [--max-calls N]`, `checks [--rederive [--apply]]`,
+`fix-day-factor [--apply]`, `coverage`, `show KEY [--days N]`, each with `--folder` (absolute).
 
 | exit | meaning |
 |---|---|

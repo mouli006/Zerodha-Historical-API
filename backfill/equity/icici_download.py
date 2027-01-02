@@ -26,6 +26,7 @@ import pyarrow.parquet as pq
 
 import config
 from backfill import fetch
+from backfill.equity import adjustments as adj
 from backfill.equity import fo_list as fl
 from backfill.equity import icici_client as ic
 from backfill.equity import icici_guard as guard
@@ -34,6 +35,7 @@ from backfill.equity import icici_store as st
 from backfill.equity import minute_download as md
 from backfill.equity import minute_plan as mp
 from backfill.equity import minute_store as ms
+from backfill.equity import price_guard as pg
 from backfill.equity import security_master as sm
 from backfill.equity import special_sessions as ss
 from backfill.fetch import RateLimiter, StopJob
@@ -42,6 +44,7 @@ from backfill.locks import RunLock
 BACKOFF = 60                     # seconds to wait after a rate-limit answer; a second one in a row stops the run
 RETRIES = 3                      # tries of a call that fails otherwise (network, server error)
 PRICE_TOL = mp.PRICE_TOL         # SYMBOL_ONLY: close / high / low within 2% of the bhavcopy after conversion
+DAY_VOLUME_TOL = 0.05            # a day-scale fix must also put minute volume / scale within 5% of bhav volume
 SCALE_AGREE = md.SCALE_AGREE     # icici_scale is measured where bhav/ICICI high and low agree within 0.1% (+ ticks)
 SCALE_STEP = md.SCALE_STEP       # a new icici_scale level: the median moves by more than 0.1% for 5 measured days
 SCALE_ONE = md.SCALE_ONE         # a price level within 0.05% of 1 is 1.0
@@ -244,6 +247,77 @@ def short_day(first_bar, last_bar):
     return bool(first_bar) and first_bar < EVENING and (first_bar > SHORT_FROM or last_bar < SHORT_TO)
 
 
+def day_labels(d, scale, vscale):
+    """(hl, cl, vol, auction) boolean arrays of days frame d at the given scales: the scaled minutes against the
+    bhavcopy (HIGHLOW_DIFF, CLOSE_DIFF, VOLUME_DIFF and CLOSING_AUCTION). d gets session_high / session_low from
+    minute_high / minute_low when it has no such columns (older frames: every bar)."""
+    has_min = d["minute_rows"].to_numpy() > 0
+    has_bhav = d["bhav_close"].notna().to_numpy()
+    for x in ("high", "low"):              # the 09:15-15:29 range (older frames without it: every bar)
+        d[f"session_{x}"] = d[f"session_{x}"].fillna(d[f"minute_{x}"]) if f"session_{x}" in d else d[f"minute_{x}"]
+    mh, ml = d["session_high"].to_numpy(float), d["session_low"].to_numpy(float)
+    mv = d["minute_volume"].to_numpy(float)
+    bhh, bll, bcc, bvv = (d[f"bhav_{x}"].to_numpy(float) for x in ("high", "low", "close", "volume"))
+    scale, vscale = np.asarray(scale, float), np.asarray(vscale, float)
+    half = mp.HALF_TICK * scale
+    with np.errstate(invalid="ignore"):
+        both = has_min & has_bhav
+        hl = both & ((mh * scale > bhh + mp.PRICE_REL * np.abs(bhh) + half) |
+                     (ml * scale < bll - mp.PRICE_REL * np.abs(bll) - half))
+        tol_c = mp.PRICE_REL * np.abs(bcc) + half
+        cl = both & ((bcc > mh * scale + tol_c) | (bcc < ml * scale - tol_c))
+        vs = mv * vscale
+        vol = both & ((vs > bvv * VOLUME_HIGH + 1) | (vs < bvv * VOLUME_LOW))
+    last_bar = d["last_bar"].to_numpy(object)
+    auction = cl & fl.auction_rows(d["date"], d["symbol"], last_bar)   # by era (fo_list): up to 2026-12-04 the last
+    #                                                                     bar in [15:00, 15:29), from 2026-12-07 the F&O list
+    return hl, cl, vol, auction
+
+
+def day_scale_fixes(d, factors, sid):
+    """{row position: new scale} of days frame d whose minutes are on another allowed scale than their day's level:
+    a day with minutes (minute_rows > 0), its own ICICI day candle (icici_close; a day without one keeps the level of
+    its neighbour), finite positive minute / bhavcopy prices and volumes and not a MIXED_SERIES day, listed by price_guard.price_lists at its stored icici_scale, where exactly one allowed scale (not within 5%
+    of the stored one) puts minute close, high and low within PRICE_TOL of the bhavcopy (scale_ok) and minute volume
+    / scale within DAY_VOLUME_TOL of bhav volume."""
+    out = {}
+    if not len(d):
+        return out
+    cols = ("minute_high", "minute_low", "minute_close", "minute_volume", "bhav_high", "bhav_low", "bhav_close",
+            "bhav_volume", "icici_close")
+    vals = {c: pd.to_numeric(d[c], errors="coerce").to_numpy(float) for c in cols}
+    rows = pd.to_numeric(d["minute_rows"], errors="coerce").to_numpy(float)
+    scale = pd.to_numeric(d["icici_scale"], errors="coerce").to_numpy(float)
+    ok = np.isfinite(rows) & (rows > 0) & np.isfinite(scale) & (scale > 0)
+    for c in cols:
+        ok &= np.isfinite(vals[c]) & (vals[c] > 0)
+    if "check" in d:
+        chk = d["check"].fillna("").astype(str).to_numpy()
+        ok &= np.array([guard.MIXED not in str(x).split("|") for x in chk], bool)
+    co, hl, lst = pg.price_lists(vals["minute_close"] * scale, vals["minute_high"] * scale,
+                                 vals["minute_low"] * scale, vals["bhav_close"], np.nan, vals["bhav_high"],
+                                 vals["bhav_low"])
+    for i in np.flatnonzero(ok & (lst != "")):
+        cur = float(scale[i])
+        day = d["date"].iloc[i]
+        cands = [c for c in allowed_scales(factors, sid, day) if c > 0 and abs(c / cur - 1) > 0.05]
+        icici = {"close": float(vals["minute_close"][i]), "high": float(vals["minute_high"][i]),
+                 "low": float(vals["minute_low"][i])}
+        bhav = {"close": float(vals["bhav_close"][i]), "high": float(vals["bhav_high"][i]),
+                "low": float(vals["bhav_low"][i])}
+        fits = []
+        for c in cands:
+            if not scale_ok(icici, bhav, [c])[0]:
+                continue
+            if abs(vals["minute_volume"][i] / c - vals["bhav_volume"][i]) > \
+                    DAY_VOLUME_TOL * vals["bhav_volume"][i]:
+                continue
+            fits.append(c)
+        if len(fits) == 1:
+            out[int(i)] = float(fits[0])
+    return out
+
+
 def derive(rows, day_candles, bhav, factors, sid, near_action=lambda d: "", code="", match_kind=""):
     """The days.parquet frame of one stock. rows: one row per stored day (date, minute aggregates incl. bars_outside,
     fetched (bool), before_start (bool), fetched_at, run_id); day_candles: ICICI's day candles (all fetched, the
@@ -312,29 +386,32 @@ def derive(rows, day_candles, bhav, factors, sid, near_action=lambda d: "", code
     d["series"] = d["series"].ffill().bfill()
     d["icici_code"], d["match_kind"] = code, match_kind
 
+    # #300: a day whose minutes are on another allowed scale than its day's level (level and measured unchanged)
+    mixed = (d["minute_rows"].to_numpy() > 0) & \
+        ((d["dup_kind"].fillna("").astype(str).to_numpy() == guard.MIXED) if "dup_kind" in d else np.zeros(n, bool))
+    fix_frame = pd.DataFrame({
+        "date": d["date"], "minute_rows": d["minute_rows"], "minute_high": d["minute_high"],
+        "minute_low": d["minute_low"], "minute_close": d["minute_close"], "minute_volume": d["minute_volume"],
+        "bhav_high": d["bhav_high"], "bhav_low": d["bhav_low"], "bhav_close": d["bhav_close"],
+        "bhav_volume": d["bhav_volume"], "icici_close": d["icici_close"], "icici_scale": d["icici_scale"],
+        "check": np.where(mixed, guard.MIXED, "")})
+    day_fix_notes = {}
+    for i, new in day_scale_fixes(fix_frame, factors, sid).items():
+        old = float(scale[i])
+        scale[i] = new
+        vscale[i] = 1.0 if new == 1.0 else round(1 / new, 6)
+        day_fix_notes[i] = f"day factor {old:g} -> {new:g} (the day's minutes are on another scale than its level)"
+    if day_fix_notes:
+        d["icici_scale"], d["icici_volume_scale"] = scale, vscale
+
     # checks: scaled minutes vs the bhavcopy (ICICI's day candle is built from its own minutes)
     has_min = d["minute_rows"].to_numpy() > 0
     has_day = d["icici_close"].notna().to_numpy()
     has_bhav = d["bhav_close"].notna().to_numpy()
     before = d["before_start"].to_numpy(bool)
     fetched = d["fetched"].to_numpy(bool)
-    for x in ("high", "low"):              # the 09:15-15:29 range (older frames without it: every bar)
-        d[f"session_{x}"] = d[f"session_{x}"].fillna(d[f"minute_{x}"]) if f"session_{x}" in d else d[f"minute_{x}"]
-    mh, ml = d["session_high"].to_numpy(float), d["session_low"].to_numpy(float)
-    mv = d["minute_volume"].to_numpy(float)
-    bhh, bll, bcc, bvv = (d[f"bhav_{x}"].to_numpy(float) for x in ("high", "low", "close", "volume"))
-    half = mp.HALF_TICK * scale
-    with np.errstate(invalid="ignore"):
-        both = has_min & has_bhav
-        hl = both & ((mh * scale > bhh + mp.PRICE_REL * np.abs(bhh) + half) |
-                     (ml * scale < bll - mp.PRICE_REL * np.abs(bll) - half))
-        tol_c = mp.PRICE_REL * np.abs(bcc) + half
-        cl = both & ((bcc > mh * scale + tol_c) | (bcc < ml * scale - tol_c))
-        vs = mv * vscale
-        vol = both & ((vs > bvv * VOLUME_HIGH + 1) | (vs < bvv * VOLUME_LOW))
-    last_bar = d["last_bar"].to_numpy(object)
-    auction = cl & fl.auction_rows(d["date"], d["symbol"], last_bar)   # by era (fo_list): up to 2026-12-04 the last
-    #                                                                     bar in [15:00, 15:29), from 2026-12-07 the F&O list
+    hl, cl, vol, auction = day_labels(d, scale, vscale)
+    both = has_min & has_bhav
     short = np.array([both[i] and short_day(d.at[i, "first_bar"], d.at[i, "last_bar"]) for i in range(n)], bool)
     flags = {BEFORE_START: before & ~has_min, EMPTY: fetched & ~before & ~has_min & has_bhav,
              "EXTRA_SESSION": has_min & ~has_bhav, "DAY_EMPTY": has_min & ~has_day, "SCALE_UNSURE": unsure & has_min,
@@ -376,7 +453,9 @@ def derive(rows, day_candles, bhav, factors, sid, near_action=lambda d: "", code
             notes[i].append("no ICICI day candle: scale 1.0 assumed")
         if (i == 0 or scale[i] != scale[i - 1] or vscale[i] != vscale[i - 1]) and \
                 abs(vscale[i] * scale[i] - 1) > VOLUME_ONE:
-            notes[i].append(f"volume level {vscale[i]:g} vs 1/scale {1 / scale[i]:g}")
+            notes[i].append(f"{VOLUME_NOTE}{vscale[i]:g} vs 1/scale {1 / scale[i]:g}")
+    for i, text in day_fix_notes.items():
+        notes[i].append(text)
     d["check"] = ["|".join(c for c in CHECKS if flags[c][i]) or "OK" for i in range(n)]
     d["note"] = ["; ".join(x) for x in notes]
     return d[DAY_COLUMNS]
@@ -1492,10 +1571,10 @@ def rederive(folder=None, apply=False, now=None, log=print):
     return res
 
 
-def apply_rederive(folder, frames, when):
-    """Back up every days.parquet and check/ to archive/rederive_<time>/, then write frames (each file atomic); on an
+def apply_rederive(folder, frames, when, prefix="rederive_"):
+    """Back up every days.parquet and check/ to archive/<prefix><time>/, then write frames (each file atomic); on an
     error every file already replaced is put back from the backup. Returns the backup folder."""
-    backup = os.path.join(st.archive_dir(folder), f"rederive_{when:%Y-%m-%d_%H%M%S}")
+    backup = os.path.join(st.archive_dir(folder), f"{prefix}{when:%Y-%m-%d_%H%M%S}")
     os.makedirs(os.path.join(backup, "data"))
     for sid in frames:
         dst = os.path.join(backup, "data", sid)
@@ -1537,6 +1616,130 @@ def rederive_text(res, lines=200):
     else:
         out.append("Run again with --apply to write (the current files are backed up to archive/ first).")
     return "\n".join(out)
+
+
+DAY_FACTOR_COLS = ("icici_scale", "icici_volume_scale", "check", "note")
+VOLUME_NOTE = "volume level "     # derive's remark about the level's two scales; no longer true on a repaired day
+DAY_FACTOR_LABELS = ("HIGHLOW_DIFF", "CLOSE_DIFF", "CLOSING_AUCTION", "VOLUME_DIFF")
+
+
+class CountMismatch(mp.MinutePlanError):
+    """--expect N is not the count of days to fix: nothing written."""
+
+
+def _fix_same(a, b):
+    """Same value (NaN equals NaN; floats within 1e-9 relative) for the fix-day-factor frame check."""
+    try:
+        if pd.isna(a) and pd.isna(b):
+            return True
+    except (TypeError, ValueError):
+        pass
+    if isinstance(a, (int, float, np.number)) and isinstance(b, (int, float, np.number)) \
+            and not isinstance(a, bool) and not isinstance(b, bool):
+        fa, fb = float(a), float(b)
+        return fa == fb or abs(fa - fb) <= 1e-9 * max(1.0, abs(fa), abs(fb))
+    return a == b
+
+
+def fix_day_factor(folder=None, apply=False, expect=None, now=None, log=print):
+    """icici_minute.py fix-day-factor [--apply --expect N]: stored single days whose minutes are on another allowed scale than
+    their day's level (#300). Offline: reads only the stored days.parquet files and the factors. The dry run writes
+    nothing; --apply needs expect = the count of days the dry run found (D46; another count: CountMismatch, nothing
+    written), backs up the changed days.parquet files and check/ to archive/dayfactor_<time>/, writes them
+    (all or nothing) and rebuilds the check files."""
+    if apply and expect is None:
+        raise CountMismatch("fix-day-factor --apply needs --expect N (the count of days the dry run found)")
+    folder = folder or config.equity_data_dir()
+    ip.refuse_busy(folder)
+    fl.begin(log)
+    factors = adj.load_factors(folder)["factors"]
+    clock = (lambda: md.as_ist(now)) if now else md.now_ist
+    lock = RunLock(st.lock_path(folder)).acquire("icici_minute.py fix-day-factor" + (" --apply" if apply else ""))
+    frames, olds, hits_by, lines = {}, {}, {}, []
+    backup = ""
+    try:
+        data = st.data_dir(folder)
+        for sid in sorted(os.listdir(data)) if os.path.isdir(data) else []:
+            old = stored_days(folder, sid)
+            if old is None:
+                continue
+            fixes = day_scale_fixes(old, factors, sid)
+            if not fixes:
+                continue
+            work = old.copy()
+            old_scale = pd.to_numeric(old["icici_scale"], errors="coerce").to_numpy(float)
+            old_vscale = pd.to_numeric(old["icici_volume_scale"], errors="coerce").to_numpy(float)
+            scale, vscale = old_scale.copy(), old_vscale.copy()
+            for i, new in fixes.items():
+                scale[i] = new
+                vscale[i] = 1.0 if new == 1.0 else round(1 / new, 6)
+            sc_loc, vs_loc = work.columns.get_loc("icici_scale"), work.columns.get_loc("icici_volume_scale")
+            for i in fixes:
+                work.iat[i, sc_loc], work.iat[i, vs_loc] = scale[i], vscale[i]
+            hl, cl, vol, auction = day_labels(work, scale, vscale)
+            chk_loc, note_loc = work.columns.get_loc("check"), work.columns.get_loc("note")
+            for i in sorted(fixes):
+                new = scale[i]
+                old_chk = str(old["check"].iat[i])
+                labels = set(old_chk.split("|")) - {"OK"} - set(DAY_FACTOR_LABELS)
+                if hl[i]:
+                    labels.add("HIGHLOW_DIFF")
+                if auction[i]:
+                    labels.add("CLOSING_AUCTION")
+                elif cl[i]:
+                    labels.add("CLOSE_DIFF")
+                if vol[i]:
+                    labels.add("VOLUME_DIFF")
+                new_chk = "|".join(c for c in CHECKS if c in labels) or "OK"
+                old_note = old["note"].iat[i] if "note" in old else ""
+                old_note = "" if pd.isna(old_note) else str(old_note)
+                old_note = "; ".join(x for x in old_note.split("; ") if not x.startswith(VOLUME_NOTE))
+                note = f"day factor {old_scale[i]:g} -> {new:g} (the day's minutes are on another scale than its level)"
+                new_note = f"{old_note}; {note}" if old_note else note
+                work.iat[i, chk_loc] = new_chk
+                work.iat[i, note_loc] = new_note
+                sym = old["symbol"].iat[i] if "symbol" in old else ""
+                mc, bc = float(old["minute_close"].iat[i]), float(old["bhav_close"].iat[i])
+                lines.append(
+                    f"{sid} {sym} {iso(old['date'].iat[i])}: factor {old_scale[i]:g} -> {new:g}, volume "
+                    f"{old_vscale[i]:g} -> {vscale[i]:g}, close {mc * old_scale[i]:g} -> {mc * new:g}, bhav {bc:g}, "
+                    f"check {old_chk} -> {new_chk}")
+            frames[sid], olds[sid], hits_by[sid] = work, old, sorted(fixes)
+        n_days, n_stocks = sum(len(v) for v in hits_by.values()), len(hits_by)
+        if apply and n_days != expect:
+            log("\n".join(lines))
+            raise CountMismatch(f"fix-day-factor found {n_days} day(s), --expect says {expect}; nothing written")
+        if apply and frames:
+            for sid in frames:                    # nothing is written unless only the four columns of hit rows moved
+                old, work = olds[sid], frames[sid]
+                if len(work) != len(old) or list(work.columns) != list(old.columns):
+                    raise mp.MinutePlanError(f"{sid}: fix-day-factor changed the frame's rows or columns; "
+                                             "nothing written")
+                hit = set(hits_by[sid])
+                for c in old.columns:
+                    for i in range(len(old)):
+                        if c in DAY_FACTOR_COLS and i in hit:
+                            continue
+                        if not _fix_same(old[c].iat[i], work[c].iat[i]):
+                            raise mp.MinutePlanError(f"{sid}: fix-day-factor changed {c}"
+                                                     + (" on a day that is not a hit" if c in DAY_FACTOR_COLS else "")
+                                                     + "; nothing written")
+            backup = apply_rederive(folder, frames, clock(), prefix="dayfactor_")
+            log(f"Backup of the previous files: {backup}")     # printed before the checks are rebuilt
+            rebuild_checks(folder)
+        if n_days:
+            lines.append(f"Day-factor fixes: {n_days} day(s) on {n_stocks} stock(s).")
+            lines.append(f"Written; the previous files are in {backup}" if apply else "Dry run, nothing written.")
+        else:
+            lines.append("Day-factor fixes: 0 day(s) on 0 stock(s); nothing written.")
+    finally:
+        lock.release()
+    miss = fl.missing_text()
+    if miss:
+        lines.append(miss)
+    log("\n".join(lines))
+    return {"days": n_days, "stocks": n_stocks, "lines": lines[:n_days], "applied": bool(apply and frames),
+            "backup": backup}
 
 
 def coverage(folder, write=False):

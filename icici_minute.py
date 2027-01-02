@@ -16,6 +16,10 @@ equity_1min/ is only read.
     python icici_minute.py checks --rederive [--apply]
                                      derive every stored days.parquet again from the stored bars (offline) and show
                                      the label changes; --apply writes them (backup in archive/rederive_<time>/)
+    python icici_minute.py fix-day-factor [--apply --expect N]
+                                     single stored days whose minutes are on another allowed scale than their day's
+                                     level: the right day factor (offline; --apply needs the dry
+                                     run's count and backs up to archive/dayfactor_<time>/)
     python icici_minute.py coverage  which kite_gaps.csv rows are filled, partly filled or still missing (offline)
     python icici_minute.py show KEY  the plan row, progress and stored days of one company (offline)
 
@@ -152,6 +156,11 @@ def main(argv=None):
                     help="derive every stored days.parquet again from the stored bars (a dry run without --apply)")
     ck.add_argument("--apply", action="store_true", help="with --rederive: write (the current files are backed up "
                                                          "to archive/rederive_<time>/ first)")
+    ff = sub.add_parser("fix-day-factor", help="single days whose minutes are on another allowed scale than their "
+                                               "level (offline; a dry run without --apply)")
+    ff.add_argument("--apply", action="store_true", help="write the fixed days.parquet files (the current files are "
+                                                         "backed up to archive/dayfactor_<time>/ first)")
+    ff.add_argument("--expect", type=int, help="the count of days the dry run found (needed with --apply)")
     sub.add_parser("coverage", help="which kite_gaps.csv rows are filled, offline")
     sh = sub.add_parser("show", help="one company: plan, progress, stored days")
     sh.add_argument("key", help="any symbol or ISIN it ever had")
@@ -161,6 +170,8 @@ def main(argv=None):
     args = p.parse_args(argv)   # argparse errors exit with 2
     if args.folder and not os.path.isabs(args.folder):
         p.error("--folder must be an absolute path")
+    if args.cmd == "fix-day-factor" and args.apply and args.expect is None:
+        p.error("fix-day-factor --apply needs --expect N (the count of days the dry run found)")
     folder = args.folder or equity_data_dir()
     try:
         if args.cmd == "plan":
@@ -186,6 +197,9 @@ def main(argv=None):
                 idl.rederive(folder, apply=args.apply)
             else:
                 idl.checks(folder)
+            return 0
+        if args.cmd == "fix-day-factor":
+            idl.fix_day_factor(folder, apply=args.apply, expect=args.expect)
             return 0
         if args.cmd == "coverage":
             df = idl.coverage(folder, write=True)
