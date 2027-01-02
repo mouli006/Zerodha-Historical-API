@@ -43,6 +43,8 @@ adjustment is not used: for RELIANCE 2023 and ITC 2025 it is the split of the ta
   `adj_prev_close` is off there: for a gap use the `adj_close` of the row before.
   `adj_volume` and every raw column stay unchanged. An empty history stays an empty frame; an unknown
   `security_id` raises `KeyError`. The list is read once per call.
+- A backtest uses `rights_dividends.adjusted_prices` for the fully corrected prices (demergers plus rights issues
+  and big dividends).
 - `day` may be a `date`, a `datetime` or an ISO text. `demerger_factor` and `look_back_start` take an optional
   `table=None` (a frame from `load_demergers`) so a loop does not read the file again.
 

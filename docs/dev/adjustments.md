@@ -85,6 +85,8 @@ volume): see `docs/dev/demergers.md`.
     - AXITA 2023-12-22: ADD 1.3333 (bonus 1:3, a 1.20 move is under the exact-date minimum).
     - AHLEAST 2022-10-06: SET 1.5 (bonus 1:2; NSE's prev_close is adjusted by 1.5, the price fell further).
     - SUMEETINDS S003034 2025-10-03: SET 5 (split 10->2; the CSV row had the pre-suspension ISIN).
+    - MITTAL S002017 2026-12-28: ADD 0.1 (consolidation 10:1, Re 1 to Rs 10; record date 2026-12-15; NSE file has
+      no row, price below 5 rupees).
     - DVL 2021-08-05, VERTOZ 2025-06-25 and MONNETISPA 2018-08-29 are left unapplied on purpose.
 - **Cumulative factors:** per security, the applied events in date order. A period runs from the ex-date to the
   security's trading day before the next ex-date. factor = product of all later factors, and the latest period

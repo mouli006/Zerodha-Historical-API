@@ -42,6 +42,7 @@ A local Flask app ("Kite Backfill", one machine) that:
 - `security_master.py`: build / show / check the security master (one `security_id` per company). See docs/dev/security_master.md.
 - `adjustments.py`: build / show / check split / bonus factors (price move confirmed by ISIN change or NSE CSV), fetch-actions (NSE corporate actions). See docs/dev/adjustments.md.
 - `backfill/equity/demergers.py` (+ `python -m backfill.equity.demergers check`): hand-made demerger price list, `demerger_factor`, `look_back_start`, `adjusted_prices` (prices only, never volume). See docs/dev/demergers.md.
+- `backfill/equity/rights_dividends.py` (+ `python -m backfill.equity.rights_dividends check` / `propose`): hand-made rights / big dividend price list, `rights_factor`, `dividend_factor`, `price_factor`, `adjusted_prices`, `candidates`. See docs/dev/rights_dividends.md.
 - `exits.py`: build / show / check the exit list (status, exit reason, suggested treatment) and listing kinds. See docs/dev/exits.md.
 - `backfill/equity/exit_values.py` (+ `python -m backfill.equity.exit_values check`): hand-made exit values list, `exit_value`, `exit_values` (last close or zero by list / reason rule). See docs/dev/exit_values.md.
 - `python -m backfill.equity.backtest_rules day SYMBOL YYYY-MM-DD` / `summary --out DIR`: backtest rules part 1 (read only: `day_rules`, `load_audit`, `volume_limit`, `traded_minutes` / `traded_bars`, `fill_price`, `known_since`, `held_value`; no loader changed). See docs/dev/backtest_rules.md.
@@ -136,6 +137,7 @@ Web
 | security master (linking rules, events, review, loaders) | docs/dev/security_master.md |
 | split / bonus factors (detection, confirmation, manual overrides, loaders) | docs/dev/adjustments.md |
 | demerger prices (list, FACTOR / RESTART, demerger_factor, look_back_start, adjusted_prices, check) | docs/dev/demergers.md |
+| rights issues and big dividends (list, formulas, price_factor, adjusted_prices, candidates, check / propose) | docs/dev/rights_dividends.md |
 | exit list and listing kinds (reasons, priority, treatments, loaders) | docs/dev/exits.md |
 | exit values (hand-made list, LAST_CLOSE / ZERO rule, exit_value, exit_values, check, how to add a stock) | docs/dev/exit_values.md |
 | daily equity update (steps, up to date, warnings vs. failures, log) | docs/dev/equity_update.md |

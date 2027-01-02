@@ -1,0 +1,427 @@
+security_id,ex_date,symbol,kind,factor,new_shares,old_shares,price,dividend,prev_close,open,purpose,note
+S000821,2015-01-19,SUDARCOLOR,DIVIDEND,1.139359,,,,140,1144.6,975.4,Second Interim Dividend - Rs 140/- Per Share (Purpose Revised),fits
+S000797,2015-01-23,CANFINHOME,RIGHTS,1.088682,3,10,450,,695.5,638,Rights 3:10 @ Premium Rs 440/- Per Share,fits
+S000861,2015-03-03,COALINDIA,DIVIDEND,1.055340,,,,20.7,394.75,373.5,Interim Dividend - Rs 20.70/- Per Share (Purpose Revised),fits
+S001022,2015-03-03,SBT,RIGHTS,1.051140,1,5,400,,564.9,538.85,Rights 1:5 @ Premium Rs 390/- Per Share,fits
+S001172,2015-06-10,POLARIS,DIVIDEND,1.057854,,,,10,182.85,173.3,Annaul General Meeting/Final Dividend Rs 10/- Per Share,fits
+S000798,2015-08-03,DPL,IGNORE,,,,,,78.55,79.2,Annual General Meeting/Dividend - Rs 7.50/- Per Share,the price did not fall on any of the 5 dividend days of this stock 2015-2019; amount doubtful
+S000102,2015-08-05,IVC,DIVIDEND,1.063260,,,,1.3,21.85,20.35,Dividend - Rs 1.30/- Per Share,fits
+S001545,2015-08-05,LFIC,DIVIDEND,1.069767,,,,3,46,42,Annual General Meeting/Dividend- Rs 3/- Per Share,fits
+S001294,2015-09-10,PNBGILTS,DIVIDEND,1.057471,,,,1.5,27.6,26.5,Annual General Meeting /Dividend - Rs 1.50/- Per Share,fits
+S000517,2015-09-16,UNIVCABLES,IGNORE,,,,,,50.6,49.5,Rights 1:2 @ Premium Rs.41/- Per Share,price of the right above the market price: no factor
+S001439,2015-10-07,IL&FSTRANS,RIGHTS,1.025523,1,3,90,,99.95,97.9,Rights 1:3 @ Premium Rs.80/- Per Share,fits
+S000748,2015-10-30,ASHIMASYN,RIGHTS,1.302314,24,10,10,,14.9,12,Rights : 24:10 At Par,fits
+S001341,2016-01-11,JMCPROJECT,RIGHTS,1.044558,2,7,201,,248.75,237.6,Rights 2:7,price from the company (Business Standard 2015-12-31); NSE file has none
+S000036,2016-02-17,RECLTD,DIVIDEND,1.076312,,,,12,169.25,155.8,Interim Dividend - Rs 12/- Per Share (Purpose Revised),fits
+S000937,2016-02-24,NMDC,DIVIDEND,1.113501,,,,9.5,93.2,82,Interim Dividend - Rs 9.50/- Per Share,fits
+S000861,2016-03-14,COALINDIA,DIVIDEND,1.093997,,,,27.4,318.9,292.9,Interim Dividend - Rs 27.40/- Per Share (Purpose Revised),fits
+S000226,2016-03-17,VARDHACRLC,DIVIDEND,1.145560,,,,5,39.35,34.5,Interim Dividend - Rs 5/- Per Share (Purpose Revised),fits
+S001193,2016-03-17,NOIDATOLL,DIVIDEND,1.065076,,,,1.5,24.55,23.3,Interim Dividend - Rs 1.50/-Per Share (Purpose Revised),fits
+S000435,2016-03-28,SASKEN,DIVIDEND,1.077426,,,,29,403.55,367,Interim Dividend - Rs 4/- Per Share + Special Dividend - Rs 25/- Per Share (Purpose Revised),fits
+S001115,2016-03-29,KOTHARIPET,DIVIDEND,1.053476,,,,1,19.7,19.3,Interim Dividend - Re 1/- Per Share (Purpose Revised),fits
+S000494,2016-04-06,HINDZINC,DIVIDEND,1.147465,,,,24,186.75,163,Special Dividend - Rs 24/- Per Share (Purpose Revised),fits
+S000121,2016-05-31,INDIANCARD,DIVIDEND,1.053062,,,,12,238.15,230,Special Dividend Rs.12/- Per Share,fits
+S000102,2016-07-29,IVC,DIVIDEND,1.069971,,,,1.2,18.35,16.9,Dividend - Rs 1.20/- Per Share,fits
+S000798,2016-08-03,DPL,IGNORE,,,,,,87,87.1,Annual General Meeting/Dividend Rs 8/- Per Share,the price did not fall on any of the 5 dividend days of this stock 2015-2019; amount doubtful
+S001545,2016-08-04,LFIC,DIVIDEND,1.072464,,,,3.5,51.8,46,Annual General Meeting/ Dividend - Rs 3.50 Per Share,fits
+S000910,2016-09-15,CREST,RIGHTS,1.166073,1,2,50,,87.3,77.9,Rights 1:2@Prem Rs 40,fits
+S001193,2016-09-21,NOIDATOLL,DIVIDEND,1.066815,,,,1.5,23.95,22.6,Annual General Meeting/ Dividend - Rs 1.50/- Per Share,fits
+S000975,2016-10-24,KTKBANK,RIGHTS,1.227697,1,2,70,,157.8,127.85,Rights 1:2 @ Premium Rs 60/- Per Share,fits
+S001055,2016-10-24,CNOVAPETRO,RIGHTS,1.544383,1,1,14.5,,49.15,33.4,Rights 1:1 @ Premium Rs 4.50 Per Share,fits
+S001281,2017-01-19,NHPC,DIVIDEND,1.060498,,,,1.7,29.8,28,Interim Dividend Rs 1.70/- Per Share (Purpose Revised),fits
+S001065,2017-02-16,SOUTHBANK,RIGHTS,1.104715,1,3,14,,22.55,19.75,Rights 1:3 @ Premium Rs 13/- Per Share,fits
+S000796,2017-02-17,CANBK,RIGHTS,1.028114,1,10,207,,296.05,294,Rights 1:10 @ Prem Rs 197/- Per Share,fits
+S000008,2017-02-22,SJVN,DIVIDEND,1.066079,,,,2.25,36.3,34.05,Interim Dividend Rs 2.25 Per Share,fits
+S000790,2017-03-09,KINGFA,RIGHTS,1.022248,18,91,750,,863.85,864.8,Rights 18:91 @ Prem Rs 740,fits
+S000861,2017-03-14,COALINDIA,DIVIDEND,1.063015,,,,18.75,316.3,302,Interim Dividend - Rs 18.75/- Per Share (Purpose Revised),fits
+S000944,2017-03-24,NLCINDIA,DIVIDEND,1.064893,,,,7.34,120.45,111.95,Interim Dividend Rs 7.34 Per Share (Purpose Revised),fits
+S000494,2017-03-29,HINDZINC,DIVIDEND,1.092127,,,,27.5,326,294.75,Special Interim Dividend Rs 27.50 Per Share (Purpose Revised),fits
+S001240,2017-03-30,MAHLIFE,RIGHTS,1.070586,1,4,292,,435.6,400.35,Rights 1:4 @ Premium Rs 282/-,fits
+S000105,2017-04-07,VSSL,RIGHTS,1.373007,2,3,50,,155.85,109,Rights 2:3 @ Premium Rs 40/-,fits
+S000380,2017-04-11,VEDL,DIVIDEND,1.069507,,,,17.7,272.35,256.5,Interim Dividend Rs 17.70 Per Share,fits
+S000460,2017-06-08,LEEL,DIVIDEND,1.086207,,,,20,252,229.75,Special Dividend Rs 20/- Per Share,fits
+S000567,2017-07-17,INTELLECT,RIGHTS,1.067510,5,22,86,,130.6,118.9,Rights 5:22 @ Premium Rs 81/-,fits
+S000798,2017-07-28,DPL,IGNORE,,,,,,83.8,83.35,Annual General Meeting/Dividend - Rs 2/- Per Share / Annual General Meeting/Dividend - Rs 8/- Per Share,the price did not fall on any of the 5 dividend days of this stock 2015-2019; amount doubtful
+S000324,2017-08-14,CHENNPETRO,DIVIDEND,1.057424,,,,21,386.7,369.05,Annual General Meeting/Dividend - Rs 21 Per Share,fits
+S000108,2017-10-04,INDHOTEL,RIGHTS,1.068517,1,5,75,,121.9,115,Rights 1:5 @ Premium Rs 74/-,fits
+S000069,2017-10-12,KARURVYSYA,RIGHTS,1.073353,1,6,76,,145.7,133.4,Rights 1:6 @ Premium Rs 74/-,fits
+S001263,2017-10-17,HIRECT,RIGHTS,1.031994,1,10,80,,121.4,117.5,Rights 1:10 @ Premium Rs 78/-,fits
+S000759,2017-11-17,VIPCLOTHNG,RIGHTS,1.133345,1,4,26,,63.15,54.95,Rights 1:4 @ Premium Rs 24/-,fits
+S001084,2017-12-05,LAKSHVILAS,RIGHTS,1.077468,1,3,122,,171.25,157,Rights 1:3 @ Premium Rs 112/-,fits
+S000442,2017-12-15,SUMEETINDS,RIGHTS,1.175820,3,7,16,,31.9,30.45,Rights 3:7 @ Premium Rs 14/-,"looked at by hand: text and price read right, the market moved differently that day"
+S001283,2017-12-28,SHALPAINTS,RIGHTS,1.058156,6,32,140,,214.75,205,Rights 6:32 @ Premium Rs 138/-,fits
+S000160,2018-01-31,TATASTEEL,RIGHTS,1.049608,4,25,510,,775.85,735.5,Rights - 4:25 Fully Paid Up Shares @ Premium Rs 500/- Per Share / 2:25 Partly Paid Up Shares @ Premium Rs 605/- Per Share,fits
+S000261,2018-02-16,NATIONALUM,DIVIDEND,1.066667,,,,4.7,75.2,71.1,Interim Dividend - Rs 4.70 Per Share (Purpose Revised),fits
+S000008,2018-02-21,SJVN,DIVIDEND,1.053371,,,,1.9,37.5,35.5,Interim Dividend - Rs 1.90 Per Share,fits
+S000861,2018-03-16,COALINDIA,DIVIDEND,1.059140,,,,16.5,295.5,280.3,Interim Dividend Rs 16.50 Per Share (Purpose And Date Revised),fits
+S000380,2018-03-20,VEDL,DIVIDEND,1.074126,,,,21.2,307.2,284.8,Interim Dividend - Rs 21.20 Per Share (Purpose Revised),fits
+S000321,2018-05-24,INGERRAND,DIVIDEND,1.300305,,,,202,874.65,632.05,Special Dividend- Rs 202 Per Share,fits
+S000998,2018-06-07,POLYPLEX,DIVIDEND,1.064690,,,,30,493.75,465,Interim Dividend- Rs 30 Per Share (Purpose Revised),fits
+S001697,2018-06-21,MAXVIL,RIGHTS,1.038533,67,66,61,,65.85,64.15,Rights 67:66 @ Premium Rs 51/-,fits
+S001848,2018-07-04,21STCENMGM,DIVIDEND,1.072359,,,,2.5,37.05,35,Annual General Meeting/Dividend Rs 2.50/- Per Share,fits
+S000798,2018-07-30,DPL,IGNORE,,,,,,111.3,110,Annual General Meeting/Dividend- Rs 8 Per Share,the price did not fall on any of the 5 dividend days of this stock 2015-2019; amount doubtful
+S000324,2018-08-14,CHENNPETRO,DIVIDEND,1.057222,,,,18.5,341.8,319.35,Annual General Meeting/Dividend Rs- 18.50 Per Share,fits
+S000494,2018-10-31,HINDZINC,DIVIDEND,1.074864,,,,20,287.15,268,Interim Dividend - Rs 20 Per Share,fits
+S000380,2018-11-06,VEDL,DIVIDEND,1.082745,,,,17,222.45,207.7,Interim Dividend - Rs 17 Per Share,fits
+S001283,2018-11-06,SHALPAINTS,RIGHTS,1.314629,3,2,64.5,,107.3,85.85,Rights 3:2 @ Premium Rs 62.50/-,fits
+S000896,2018-11-20,HCC,RIGHTS,1.114627,49,100,10,,14.55,12.95,Rights 49:100 @ Premium Rs 9/-,fits
+S000523,2018-12-03,ESABINDIA,DIVIDEND,1.096046,,,,90,1027.05,937,Interim Dividend - Rs 90 Per Share,fits
+S001742,2019-01-31,KREBSBIO,RIGHTS,1.036992,21,100,86,,108.25,105.1,Rights 21:100 @ Premium Rs 76 Per Share,fits
+S000008,2019-02-18,SJVN,DIVIDEND,1.063158,,,,1.5,25.25,24.1,Interim Dividend - Rs 1.50 Per Share,fits
+S000027,2019-02-21,MANAKSIA,DIVIDEND,1.080321,,,,3,40.35,38.1,Interim Dividend - Rs 3 Per Share,fits
+S000036,2019-03-11,RECLTD,DIVIDEND,1.083397,,,,11,142.9,132.9,Interim Dividend - Rs 11 Per Share,fits
+S000261,2019-03-11,NATIONALUM,DIVIDEND,1.086042,,,,4.5,56.8,52.2,Interim Dividend - Rs 4.50 Per Share,fits
+S000944,2019-03-26,NLCINDIA,DIVIDEND,1.061658,,,,4.53,78,71.5,Interim Dividend - Rs 4.53 Per Share,fits
+S001048,2019-03-29,IDEA,RIGHTS,1.655629,87,38,12.5,,29,17.95,Rights 87:38 @ Premium Of Rs 2.50 Per Share,fits
+S000913,2019-04-02,BHARATGEAR,RIGHTS,1.050840,1,7,105,,171.3,162,Rights 1:7 @ Premium Rs 95 Per Share,fits
+S000685,2019-04-23,BHARTIARTL,RIGHTS,1.089113,19,67,220,,349.4,325,Rights 19:67 @ Premium Rs 215 Per Share,fits
+S000364,2019-05-23,PGHL,DIVIDEND,1.111006,,,,440,4403.75,3950,Annual General Meeting / Special Dividend - Rs 416 Per Share/ Final Dividend - Rs 24 Per Share,fits
+S001838,2019-05-28,5PAISA,RIGHTS,1.644128,1,1,80,,369.6,237.5,Rights 1:1 @ Premium Rs 70 Per Share,fits
+S001605,2019-06-06,UFO,DIVIDEND,1.104108,,,,27.5,291.65,255.05,Interim Dividend Rs - 12.50 Per Share/ Special Dividend Rs - 15.00 Per Share,fits
+S000655,2019-06-20,GRAPHITE,DIVIDEND,1.095199,,,,35,402.65,363.25,Annual General Meeting/Dividend Rs 35 Per Share,fits
+S001057,2019-06-24,TATASTLLP,RIGHTS,1.171491,15,7,500,,636.7,560,Rights 15:7@ Premium Rs 490 Per Share,fits
+S000064,2019-07-17,PTL,DIVIDEND,1.063452,,,,2.5,41.9,40.3,Annual General Meeting/Dividend - Rs 2.50 Per Share,fits
+S000715,2019-07-30,KOTARISUG,DIVIDEND,1.053763,,,,0.5,9.8,9.5,Annual General Meeting/Dividend - Rs 0.50 Per Share,fits
+S000798,2019-08-05,DVL,IGNORE,,,,,,83.15,82.95,Annual General Meeting/Dividend - Rs 5 Per Share,the price did not fall on any of the 5 dividend days of this stock 2015-2019; amount doubtful
+S001444,2019-08-19,PRESSMN,DIVIDEND,1.065728,,,,1.4,22.7,22.5,Annual General Meeting/Dividend - Rs 1.40 Per Share,fits
+S000305,2019-09-09,BALMLAWRIE,DIVIDEND,1.066485,,,,11,176.45,169.15,Annual General Meeting/Dividend - Rs 11 Per Share,fits
+S000882,2019-09-11,GFLLIMITED,DIVIDEND,1.065238,,,,3.5,57.15,56.3,Annual General Meeting/Dividend - Rs 3.50 Per Share,fits
+S000003,2019-09-12,JISLDVREQS,DIVIDEND,1.065359,,,,1,16.3,15.8,Annual General Meeting/Dividend - Rs 1 Per Share,fits
+S001272,2019-09-13,ZUARI,IGNORE,,,,,,97.6,97.7,Rights:14 Compulosry Convertible Debentures For Every 15 Equity Shares,"debentures, not shares; the price did not fall"
+S000457,2019-09-17,PATELENG,RIGHTS,1.312230,7,5,9,,15.2,12.15,Rights 7:5 @ Premium Rs 8/- Per Share,fits
+S000226,2019-09-18,VARDHACRLC,DIVIDEND,1.068213,,,,2.5,39.15,38,Annual General Meeting/Dividend - Rs 2.50 Per Share,fits
+S000262,2019-09-19,UCAL,DIVIDEND,1.061813,,,,9,154.6,149.4,Dividend - Rs 9 Per Share,fits
+S001706,2019-09-19,SETCO,DIVIDEND,1.059347,,,,1,17.85,16.75,Annual General Meeting/Dividend - Re 1 Per Share,fits
+S000566,2019-09-20,ENERGYDEV,DIVIDEND,1.076336,,,,0.5,7.05,7.05,Dividend - Rs 0.50 Per Share,fits
+S000912,2019-09-20,PFS,DIVIDEND,1.061303,,,,0.8,13.85,13.35,Annual General Meeting/Dividend - Rs 0.8 Per Share,fits
+S001320,2019-09-20,PTC,DIVIDEND,1.067739,,,,4,63.05,58.2,Annual General Meeting/Dividend - Rs 4 Per Share,fits
+S000102,2019-09-23,IVC,DIVIDEND,1.077922,,,,0.3,4.15,4,Dividend - Rs 0.30 Per Share,fits
+S000085,2019-09-27,IDFC,DIVIDEND,1.069156,,,,2.5,38.65,36.15,Dividend - Rs 2.50 Per Share,fits
+S000072,2019-10-31,TVTODAY,DIVIDEND,1.061920,,,,20,343,334,Interim Dividend - Rs 20 Per Sh,fits
+S001405,2019-11-06,MPSLTD,DIVIDEND,1.092790,,,,50,588.85,530,Interim Dividend - Rs 50 Per Share,fits
+S000027,2019-11-20,MANAKSIA,DIVIDEND,1.081411,,,,3,39.85,37.15,Interim Dividend - Rs 3 Per Share,fits
+S000264,2019-12-30,PEL,RIGHTS,1.024440,11,83,1300,,1632.9,1618,Rights 11:83 @ Premium Rs 1298/-,fits
+S000354,2020-02-05,BAJAJELEC,RIGHTS,1.024891,13,118,310,,410.45,407,Rights 13:118 @ Premium Rs 308/-,fits
+S000036,2020-02-11,RECLTD,DIVIDEND,1.077004,,,,11,153.85,143.35,Interim Dividend - Rs 11 Per Share,fits
+S001018,2020-02-11,BROOKS,RIGHTS,1.198312,9,20,20,,42.85,41,Rights 9:20 @ Premium Rs 10/-,"looked at by hand: text and price read right, the market moved differently that day"
+S001608,2020-02-12,ARROWGREEN,RIGHTS,1.071333,1,5,36,,59.95,54.2,Rights 1:5 @ Premium Rs 26/-,fits
+S000246,2020-02-17,GAIL,DIVIDEND,1.055101,,,,6.4,122.55,122,Interim Dividend - Rs 6.4 Per Share,fits
+S001281,2020-02-17,NHPC,DIVIDEND,1.052986,,,,1.18,23.45,22.9,Int Dividend - Rs 1.18 Per Share,fits
+S000509,2020-02-20,OIL,DIVIDEND,1.069525,,,,9,138.45,128.15,Interim Dividend - Rs 9 Per Share,fits
+S000008,2020-02-25,SJVN,DIVIDEND,1.070686,,,,1.7,25.75,24,Interim Dividend - Rs 1.70 Per Share,fits
+S000959,2020-02-25,PCBL,DIVIDEND,1.057899,,,,7,127.9,121.65,Interim Dividend - Rs 3.5 Per Share Special Dividend - Rs 3.5 Per Share,fits
+S001067,2020-02-27,FSL,DIVIDEND,1.057937,,,,2.5,45.65,43.8,Interim Dividend - Rs 2.50 Per Share,fits
+S000255,2020-02-28,PFC,DIVIDEND,1.082180,,,,9.5,125.1,112,Interim Dividend - Rs 9.5 Per Share,fits
+S000299,2020-03-02,NIITLTD,DIVIDEND,1.087575,,,,8,99.35,91.9,Interim Dividend - Rs 8 Per Share,fits
+S000064,2020-03-04,PTL,DIVIDEND,1.071429,,,,2.5,37.5,34.15,Interim Dividend - Rs 2.50 Per Share,fits
+S000027,2020-03-05,MANAKSIA,DIVIDEND,1.177936,,,,7.5,49.65,42,Interim Dividend - Rs 7.50 Per Share,fits
+S000944,2020-03-05,NLCINDIA,DIVIDEND,1.132732,,,,7.06,60.25,52,Interim Dividend - Rs 7.06 Per Share,fits
+S001605,2020-03-11,UFO,DIVIDEND,1.133630,,,,15,127.25,111.75,Interim Dividend - Rs 15 Per Share,fits
+S000158,2020-03-16,WEIZMANIND,DIVIDEND,1.749064,,,,10,23.35,14,Interim Dividend - Rs 10 Per Share,fits
+S000258,2020-03-16,ALPHAGEO,DIVIDEND,1.055652,,,,8,151.75,147.8,Interim Dividend - Rs 8 Per Share,fits
+S000435,2020-03-17,SASKEN,DIVIDEND,1.107055,,,,50,517.05,480,Interim Dividend - Rs 15 Per Share Special Dividend - Rs 35 Per Share,fits
+S001918,2020-03-17,ARVINDFASN,RIGHTS,1.108333,16,47,150,,243.85,239.8,Rights 16:47 @ Premium Rs 146/-,fits
+S000395,2020-03-18,BANCOINDIA,DIVIDEND,1.245549,,,,20,101.45,79.45,Interim Dividend - Rs 20 Per Share,fits
+S000861,2020-03-19,COALINDIA,DIVIDEND,1.090192,,,,12,145.05,128,Interim Dividend - Rs 12 Per Share,fits
+S001110,2020-03-19,ANDHRSUGAR,DIVIDEND,1.109559,,,,20,202.55,190.8,Interim Dividend - Rs 20 Per Share,fits
+S001304,2020-03-19,NFL,DIVIDEND,1.054286,,,,0.95,18.45,17.9,Interim Dividend - Rs 0.95 Per Share,fits
+S001616,2020-03-19,ORICONENT,DIVIDEND,1.072072,,,,0.8,11.9,11,Interim Dividend - Rs 0.5 Per Share Special Dividend - Rs 0.3 Per Share,fits
+S000015,2020-03-20,GEOJITFSL,DIVIDEND,1.083102,,,,1.5,19.55,18.8,Interim Dividend - Rs 1.50 Per Share,fits
+S000057,2020-03-23,BPCL,DIVIDEND,1.054754,,,,16.5,317.85,285,Interim Dividend - Rs 16.50 Per Share,fits
+S000394,2020-03-23,ONGC,DIVIDEND,1.074239,,,,5,72.35,60.65,Interim Dividend - Rs 5 Per Share,"looked at by hand: text and price read right, the market moved differently that day"
+S001864,2020-03-23,HAL,DIVIDEND,1.062512,,,,33.25,565.15,470,Interim Dividend - Rs 33.25 Per Share,"looked at by hand: text and price read right, the market moved differently that day"
+S000334,2020-05-06,PFIZER,DIVIDEND,1.068839,,,,320,4968.5,4800,Special Dividend - Rs 320 Per Share,fits
+S000494,2020-05-19,HINDZINC,DIVIDEND,1.096070,,,,16.5,188.25,176,Interim Dividend - Rs 16.5 Per Share,fits
+S001332,2020-05-19,OFSS,DIVIDEND,1.074843,,,,180,2585.05,2480,Interim Dividend -Rs 180 Per Share,fits
+S000113,2020-06-16,REFEX,RIGHTS,1.032433,5,14,45,,51.1,51,Rights 5:14@ Premium Rs 35/-,fits
+S001116,2020-07-09,SHRIRAMFIN,RIGHTS,1.026322,3,26,570,,757.9,748,Rights 3:26 @ Premium Rs 560/-,fits
+S001006,2020-07-14,SKFINDIA,DIVIDEND,1.080000,,,,130,1755,1570,Annual General Meeting / Dividend - Rs 130 Per Share,fits
+S000821,2020-07-16,SUDARCOLOR,DIVIDEND,1.330735,,,,140,563.3,403,Special Dividend - Rs 140 Per Share,fits
+S001183,2020-07-22,M&MFIN,RIGHTS,1.640158,1,1,50,,227.9,135,Rights 1:1 @ Premium Rs 48/-,fits
+S001287,2020-07-23,GDL,RIGHTS,1.028159,4,27,72,,91.4,90.85,Rights 4:27 @ Premium Rs 62/-,fits
+S001630,2020-08-04,SATIN,RIGHTS,1.067626,48,125,60,,77.75,73.95,Rights 48:125 @ Premium Rs 50/-,fits
+S000064,2020-09-03,PTL,DIVIDEND,1.058617,,,,2.5,45.15,43.65,Interim Dividend - Rs 2.50 Per Share,fits
+S001294,2020-09-03,PNBGILTS,DIVIDEND,1.069444,,,,3,46.2,44.5,Dividend - Rs 3 Per Share,fits
+S000927,2020-09-10,RUSHIL,RIGHTS,1.143183,1,3,50,,100.2,94.5,Rights 1:3 @ Premium Rs 40/-,fits
+S001785,2020-09-10,HUDCO,DIVIDEND,1.068513,,,,2.35,36.65,35.05,Dividend - Rs 2.35 Per Share,fits
+S001320,2020-09-14,PTC,DIVIDEND,1.103578,,,,5.5,58.6,53.5,Dividend - Rs 5.50 Per Share,fits
+S000835,2020-09-16,DEEPAKFERT,RIGHTS,1.031342,3,20,133,,173.4,165,Rights 3:20 @ Premium Rs 123/-,fits
+S000305,2020-09-17,BALMLAWRIE,DIVIDEND,1.067325,,,,7.5,118.9,113,Annual General Meeting/Dividend - Rs 7.50 Per Share,fits
+S001580,2020-10-21,MOLDTKPAC,IGNORE,,,,,,272.7,273,Rights 1:50 @ Premium Rs 175 With 6 Warrants For 50 Equity Shares,"1 share and 6 warrants for 50; price of the warrants not known, the price did not fall"
+S000494,2020-10-27,HINDZINC,DIVIDEND,1.098932,,,,21.3,236.6,214,Interim Dividend - Rs 21.30 Per Share,fits
+S000380,2020-10-28,VEDL,DIVIDEND,1.102151,,,,9.5,102.5,94.3,Interim Dividend - Rs 9.50 Per Share,fits
+S000102,2020-11-02,IVC,DIVIDEND,1.141176,,,,0.6,4.85,4.05,Annual General Meeting/Dividend - Rs 0.60 Per Sh,fits
+S000157,2020-11-05,AMBUJACEM,DIVIDEND,1.068715,,,,17,264.4,251.85,Interim Dividend-Rs 17 Per Share,fits
+S000036,2020-11-13,RECLTD,DIVIDEND,1.053286,,,,6,118.6,114,Interim Dividend - Rs 6 Per Share,fits
+S001294,2020-11-18,PNBGILTS,DIVIDEND,1.071856,,,,3,44.75,41.55,Interim Dividend - Rs 3 Per Share,fits
+S000830,2020-11-19,SHOPERSTOP,RIGHTS,1.056250,17,70,140,,192.45,187.95,Rights 17:70 @ Premium Rs 135/-,fits
+S000861,2020-11-19,COALINDIA,DIVIDEND,1.062112,,,,7.5,128.25,121.75,Interim Dividend - Rs 7.50 Per Share,fits
+S001765,2020-11-24,PRICOLLTD,RIGHTS,1.124883,2,7,30,,59.95,54.25,Rights 2:7 @ Premium Rs 29/-,fits
+S000053,2020-12-22,RCF,DIVIDEND,1.057189,,,,2.84,52.5,50.55,Annual General Meeting/Dividend - Rs 2.84 Per Share,fits
+S001624,2020-12-23,AURUM,DIVIDEND,84.605150,,,,974,985.65,12.2,Interim Dividend - Rs 974 Per Share,fits
+S001772,2021-01-14,URJA,RIGHTS,1.044667,7,71,5,,9.55,9,Rights 7:71 @ Premium Rs 4/-,fits
+S000832,2021-01-21,LTF,RIGHTS,1.075137,17,74,65,,103.85,97,Rights 17:74@ Premium Rs 55 Per Share,fits
+S000814,2021-01-22,CESC,DIVIDEND,1.067802,,,,45,708.7,664.8,Interim Dividend - Rs 45 Per Share,fits
+S000236,2021-02-08,INDUSTOWER,DIVIDEND,1.075435,,,,17.82,254.05,239.85,Interim Dividend - Rs 17.82 Per Share,fits
+S000452,2021-02-09,IOC,DIVIDEND,1.077640,,,,7.5,104.1,99.8,Interim Dividend - Rs 7.50 Per Share,fits
+S001294,2021-02-11,PNBGILTS,DIVIDEND,1.076997,,,,4,55.95,51.95,Interim Dividend - Rs 4 Per Share,fits
+S000872,2021-02-17,PATINTLOG,RIGHTS,1.330966,27,47,10,,31.4,26.8,Rights 27:47,price from the letter of offer 2021-02-12; NSE file has none
+S000998,2021-02-17,POLYPLEX,DIVIDEND,1.123274,,,,100,911.2,820,Interim Dividend - Rs 100 Per Share,fits
+S000821,2021-02-18,SUDARCOLOR,DIVIDEND,1.124146,,,,50,452.75,407.9,Interim Dividend - Rs 50 Per Share,fits
+S000008,2021-02-23,SJVN,DIVIDEND,1.068834,,,,1.8,27.95,26.35,Interim Dividend - Rs 1.80 Per Share,fits
+S001918,2021-02-23,ARVINDFASN,RIGHTS,1.024190,3,20,135,,164.85,165.5,Rights 3:20 @ Premium Rs 131/-,fits
+S000255,2021-03-19,PFC,DIVIDEND,1.064516,,,,8,132,123,Interim Dividend - Rs 8 Per Share,fits
+S000937,2021-03-22,NMDC,DIVIDEND,1.061788,,,,7.76,133.35,127.65,Interim Dividend - Rs 7.76 Per Share,fits
+S001862,2021-04-26,TSFINV,RIGHTS,1.125115,23,49,50,,76.7,73,Rights 23:49 @ Premium Rs 45/-,fits
+S001332,2021-05-17,OFSS,DIVIDEND,1.057234,,,,200,3694.4,3540,Interim Dividend - Rs 200 Per Share,fits
+S001931,2021-05-20,VIKASLIFE,RIGHTS,1.152745,2,5,1.85,,3.45,3.1,Rights 2:5 @ Premium Re 0.85/-,fits
+S001231,2021-06-09,VIKASECO,RIGHTS,1.383655,13,10,1.35,,2.65,1.95,Rights 13:10 @ Premium Rs 0.35/-,fits
+S000186,2021-07-08,HINDPETRO,DIVIDEND,1.080219,,,,22.75,306.35,285,Dividend - Rs 22.75 Per Share,fits
+S001390,2021-07-12,MEGASOFT,RIGHTS,1.183925,2,3,10,,16.35,13.25,Rights 2:3,"price at par, record date 2021-07-13; NSE file has none"
+S002066,2021-08-04,GOODYEAR,DIVIDEND,1.081844,,,,98,1295.4,1160,Annual General Meeting/Dividend - Rs 18 Per Share Special Dividend Rs 80 Per Share,fits
+S001852,2021-09-07,PRAXIS,RIGHTS,1.851901,11,8,11.35,,55.25,28.6,Rights 11:8 @ Premium Rs 6.35/-,fits
+S000042,2021-09-08,ASIANTILES,RIGHTS,1.183206,19,29,100,,164.25,143,Rights 19:29 @ Premium Rs 90/-,fits
+S000341,2021-09-08,BASML,RIGHTS,1.553460,21,20,30,,98.55,64.4,Rights 21:20@ Premium Rs 25/-,fits
+S000380,2021-09-08,VEDL,DIVIDEND,1.063043,,,,18.5,311.95,294.95,Interim Dividend - Rs 18.50 Per Share,fits
+S001320,2021-09-08,PTC,DIVIDEND,1.054563,,,,5.5,106.3,101.85,Dividend - Rs 5.50 Per Share,fits
+S000057,2021-09-16,BPCL,DIVIDEND,1.134275,,,,58,489.95,437.5,Annual General Meeting/Dividend - Rs 23 Per Share/Special Dividend - Rs 35 Per Share,fits
+S000170,2021-09-16,KESORAMIND,RIGHTS,1.168944,133,274,50,,89.65,78.35,Rights 133:274 @ Premium Rs 40/-,fits
+S000595,2021-09-17,RPPINFRA,RIGHTS,1.325322,3,5,30,,86.85,71.7,Rights 3:5 @ Premium Rs 20/-,fits
+S000985,2021-10-21,TEXRAIL,RIGHTS,1.101325,2,7,23,,39.25,36.1,Rights 2:7 @ Premium Rs 22/-,fits
+S000346,2021-10-22,STYRENIX,DIVIDEND,1.121231,,,,192,1775.75,1608,Special Dividend - Rs 192 Per Share,fits
+S000632,2021-10-22,NDLVENTURE,RIGHTS,1.129817,2,5,300,,501.8,449,Rights 2:5 @ Premium Rs 290/-,fits
+S000226,2021-10-28,VARDHACRLC,DIVIDEND,1.527983,,,,25,72.35,51,Interim Dividend - Rs 25 Per Share,fits
+S000872,2021-10-28,PATINTLOG,RIGHTS,1.633566,613,399,10,,27.8,15.3,Rights 613:399,price from the letter of offer 2021-10-25; NSE file has none
+S000913,2021-10-28,BHARATGEAR,RIGHTS,1.037296,1,10,105,,173.7,167,Rights 1:10 @ Premium Rs 95/-,fits
+S001931,2021-10-29,VIKASLIFE,RIGHTS,1.042246,4,21,2.8,,3.75,3.55,Rights 4:21 @ Premium Rs 1.80/-,fits
+S001264,2021-11-08,ALLDIGI,DIVIDEND,1.084436,,,,45,577.95,544.45,Interim Dividend - Rs 45 Per Share,fits
+S000108,2021-11-11,INDHOTEL,RIGHTS,1.031278,1,9,150,,215.3,214,Rights 1:9 @ Premium Rs 149/-,fits
+S001231,2021-11-24,VIKASECO,RIGHTS,1.156907,12,25,1.6,,2.75,2.45,Rights 12:25@ Premium Rs 0.60/-,fits
+S000861,2021-12-06,COALINDIA,DIVIDEND,1.059701,,,,9,159.75,152,Interim Dividend - Rs 9 Per Sh,fits
+S001004,2021-12-09,SHIVAMAUTO,RIGHTS,1.074298,2,9,18,,29.05,26,Rights 2:9 @ Premium Rs 16/-,fits
+S000937,2021-12-14,NMDC,DIVIDEND,1.065059,,,,9.01,147.5,138.8,Interim Dividend - Rs 9.01 Per Share,fits
+S000858,2021-12-16,BEARDSELL,RIGHTS,1.070866,1,3,10,,13.6,12.65,Rights 1:3 @ Premium Rs 8/-,fits
+S000255,2022-02-25,PFC,DIVIDEND,1.056845,,,,6,111.55,110.85,Interim Dividend - Rs 6 Per Share,fits
+S000099,2022-03-08,WOCKPHARMA,RIGHTS,1.084795,3,10,225,,340.25,313,Rights 3:10@ Premium Rs 220 Per Share,fits
+S002215,2022-03-30,NGIL,RIGHTS,1.108384,1,4,120,,234.8,214,Rights 1:4@ Premium Rs 110/-,fits
+S002247,2022-04-07,BHAGCHEM,RIGHTS,1.141068,4,17,400,,1139.75,1024,Rights Issue 4:17@ Premium Rs 390/-,fits
+S000042,2022-04-11,ASIANTILES,RIGHTS,1.256867,30,37,63,,115.9,90,Rights Issue 30:37@ Premium Rs 53/-,fits
+S000114,2022-04-12,SANOFI,DIVIDEND,1.066314,,,,490,7879.1,7449.65,Annual General Meeting/Dividend - Rs 181 Per Share/Special Dividend - Rs 309 Per Share,fits
+S001624,2022-04-12,AURUM,RIGHTS,1.374296,3,2,80,,146.5,116,Rights 3:2 @ Premium Rs 75/-,fits
+S000380,2022-05-06,VEDL,DIVIDEND,1.084292,,,,31.5,405.2,365,Interim Dividend - Rs 31.5 Per Share,fits
+S000121,2022-05-12,INDIANCARD,DIVIDEND,1.087627,,,,25,310.3,285,Special Dividend - Rs 25 Per Share,fits
+S000236,2022-05-13,INDUSTOWER,DIVIDEND,1.057728,,,,11,201.55,197.65,Interim Dividend - Rs 11 Per Share,fits
+S001332,2022-05-13,OFSS,DIVIDEND,1.057400,,,,190,3500.1,3394.7,Interim Dividend - Rs 190 Per Share,fits
+S000315,2022-05-30,SIL,DIVIDEND,1.083933,,,,1.75,22.6,21.85,Interim Dividend - Rs 1.75 Per Share,fits
+S000160,2022-06-15,TATASTEEL,DIVIDEND,1.053960,,,,51,996.15,953.95,Annual General Meeting/Dividend - Rs 51 Per Share,fits
+S001080,2022-06-22,UNIONBANK,DIVIDEND,1.055556,,,,1.9,36.1,34.95,Annual General Meeting/Dividend - Rs 1.90 Per Share,fits
+S000064,2022-06-30,PTL,DIVIDEND,1.063796,,,,2,33.35,31.5,Dividend - Rs 2 Per Share,fits
+S000015,2022-07-01,GEOJITFSL,DIVIDEND,1.059701,,,,3,53.25,50.95,Dividend - Rs 3 Per Share,fits
+S000121,2022-07-07,INDIANCARD,DIVIDEND,1.093861,,,,25,291.35,276,Interim Dividend - Rs 25 Per Share,fits
+S000296,2022-07-07,GLAXO,DIVIDEND,1.061754,,,,90,1547.4,1479.9,Dividend - Rs 30 Per Share/Special Dividend- Rs 60 Per Share,fits
+S001345,2022-07-14,REDINGTON,DIVIDEND,1.052779,,,,6.6,131.65,126.25,Dividend - Rs 6.60 Per Share,fits
+S000271,2022-07-15,OSWALGREEN,DIVIDEND,1.055970,,,,1.5,28.3,27.2,Interim Dividend - Rs 1.50 Per Share,fits
+S000494,2022-07-20,HINDZINC,DIVIDEND,1.075635,,,,21,298.65,280,Interim Dividend- Rs 21 Per Share,fits
+S002066,2022-07-22,GOODYEAR,DIVIDEND,1.095873,,,,100,1143.05,1051.05,Dividend - Rs 20 Per Share/Special Dividend- Rs 80 Per Share,fits
+S000380,2022-07-26,VEDL,DIVIDEND,1.081761,,,,19.5,258,240,Interim Dividend- Rs 19.50 Per Share,fits
+S002161,2022-08-08,TEMBO,RIGHTS,1.074685,9,25,100,,135.6,119.9,Rights 9:25 @ Premium Rs 90/-,fits
+S000366,2022-08-17,JAGRAN,DIVIDEND,1.061162,,,,4,69.4,65.9,Annual General Meeting/Interim Dividend - Rs 4 Per Share,fits
+S000186,2022-08-22,HINDPETRO,DIVIDEND,1.056067,,,,14,263.7,248.8,Dividend - Rs 14 Per Share,fits
+S001294,2022-08-25,PNBGILTS,DIVIDEND,1.074129,,,,5,72.45,67.5,Dividend - Rs 5 Per Share,fits
+S002242,2022-08-25,COASTCORP,RIGHTS,1.054888,1,6,225,,353.9,338,Rights 1:6 @ Premium Rs 215/-,fits
+S000102,2022-08-29,IVC,DIVIDEND,1.061069,,,,0.4,6.95,6.3,Annual General Meeting/Dividend - Rs 0.40 Per Share,fits
+S000970,2022-08-29,RSWM,DIVIDEND,1.063179,,,,25,420.7,387.45,Annual General Meeting/Dividend - Rs 25 Per Share,fits
+S000395,2022-09-06,BANCOINDIA,DIVIDEND,1.084513,,,,20,256.65,222.1,Dividend - Rs 20 Per Share,fits
+S001785,2022-09-15,HUDCO,DIVIDEND,1.069270,,,,2.75,42.45,39.95,Dividend - Rs 2.75 Per Share,fits
+S001950,2022-09-15,LIBAS,RIGHTS,1.073171,1,2,21,,26.4,26,Rights 1:2 @ Premium Rs 11/-,fits
+S000305,2022-09-19,BALMLAWRIE,DIVIDEND,1.053630,,,,6.5,127.7,121.5,Dividend - Rs 6.5 Per Share,fits
+S000079,2022-10-03,SUZLON,RIGHTS,1.089071,5,21,5,,8.7,7.6,Rights 5:21 @ Premium Rs 3/-,fits
+S000825,2022-10-17,SUVEN,RIGHTS,1.085427,1,2,55,,72,69,Rights 1:2 @ Premium Rs 54/-,fits
+S001203,2022-10-20,HILTON,RIGHTS,1.063755,2,5,55,,69.6,66,Rights 2:5 @ Premium Rs 45/-,fits
+S001226,2022-11-04,TFL,RIGHTS,1.097065,1,1,10,,12.15,11.6,Rights 1:1,price from the letter of offer 2022-11-07; NSE file has none
+S000138,2022-11-14,COMPINFO,RIGHTS,1.034112,8,25,20,,23.15,22.7,Rights 8:25 @ Premium Rs 18/-,fits
+S000861,2022-11-15,COALINDIA,DIVIDEND,1.064599,,,,15,247.2,234.4,Interim Dividend - Rs 15 Per Share,fits
+S002166,2022-11-25,AJOONI,RIGHTS,1.134063,29,30,6,,7.9,7.95,Rights 29:30 @ Premium Rs 4/-,"looked at by hand: text and price read right, the market moved differently that day"
+S000380,2022-11-29,VEDL,DIVIDEND,1.059717,,,,17.5,310.55,296,Interim Dividend - Rs 17.50 Per Share,fits
+S001320,2022-12-15,PTC,DIVIDEND,1.068035,,,,5.8,91.05,86,Annual General Meeting/Dividend - Rs 5.8 Per Share,fits
+S000970,2022-12-16,RSWM,RIGHTS,1.560391,1,1,100,,354.95,223.65,Rights 1:1 @ Premium Rs 90/-,fits
+S001779,2022-12-16,APCL,RIGHTS,1.064159,1,2,197,,240.5,229.8,Rights 1:2 @ Premium Rs 187/-,fits
+S002125,2022-12-16,AKG,RIGHTS,2.258114,2,1,12,,73.05,33.95,Rights 2:1 @ Premium Rs 2/-,fits
+S000805,2022-12-23,SHAH,RIGHTS,1.208421,110,100,2.75,,4.1,3.7,Rights 110:100 @ Premium Rs 1.75/-,fits
+S002302,2023-01-11,JETFREIGHT,RIGHTS,1.158031,1,1,16.25,,22.35,21.5,Rights 1:1 @ Premium Rs 11.25/-,"looked at by hand: text and price read right, the market moved differently that day"
+S000426,2023-01-13,INDOWIND,RIGHTS,1.069779,2,5,12,,15.55,13.85,Rights 2:5@ Premium Rs 2/-,fits
+S001441,2023-01-20,HERITGFOOD,RIGHTS,1.971950,1,1,5,,351.5,174.9,Rights 1:1 @ Premium Rs 0/-,fits
+S000457,2023-02-06,PATELENG,RIGHTS,1.098726,1,2,12.6,,17.25,15.1,Rights 1:2@ Premium Rs 11.60/-,fits
+S002071,2023-02-09,ROML,RIGHTS,1.362380,1,1,30,,64.1,49.4,Rights 1:1 @ Premium Rs 20/-,fits
+S000072,2023-02-13,TVTODAY,DIVIDEND,1.278413,,,,67,307.65,240,Special Interim Dividend - Rs 67 Per Share,fits
+S000085,2023-02-13,IDFC,DIVIDEND,1.137845,,,,11,90.8,79.3,Special Dividend - Rs 11 Per Share,fits
+S000329,2023-02-17,CGCL,RIGHTS,1.057172,11,64,475,,752.45,700.1,Rights 11:64 @ Premium Rs 473/-,fits
+S000814,2023-02-24,CESC,DIVIDEND,1.061644,,,,4.5,77.5,73,Interim Dividend - Rs 4.50 Per Share,fits
+S002056,2023-02-28,SHAREINDIA,RIGHTS,1.124121,18,50,700,,1200.95,1071,Rights 1:50 @ Premium Rs 690/- With 17 Warrants For 50 Equity Shares,"1 share and 17 warrants for 50; warrants counted like shares at 700 (own assumption), fits the market"
+S000346,2023-03-24,STYRENIX,DIVIDEND,1.100364,,,,80,877.1,796.05,Interim Dividend - Rs 80 Per Share,fits
+S002203,2023-03-24,ALIVUS,DIVIDEND,1.053558,,,,21,413.1,400,Interim Dividend - Rs 21 Per Share,fits
+S000494,2023-03-29,HINDZINC,DIVIDEND,1.085865,,,,26,328.8,299,Interim Dividend - Rs 26 Per Share,fits
+S001744,2023-04-05,PNBHOUSING,RIGHTS,1.207379,29,54,275,,540.9,447.05,Rights 29:54@ Premium Rs 265/-,fits
+S000380,2023-04-06,VEDL,DIVIDEND,1.077140,,,,20.5,286.25,266.45,Interim Dividend - Rs 20.50 Per Share,fits
+S000927,2023-04-13,RUSHIL,RIGHTS,1.126496,1,3,162,,294.1,260.7,Rights 1:3 @ Premium Rs 152/-,fits
+S001500,2023-04-18,TPHQ,RIGHTS,1.084239,11,8,10,,11.55,11.15,Rights 11:8 @ Premium Rs 0/-,fits
+S000114,2023-04-28,SANOFI,DIVIDEND,1.067467,,,,377,5964.95,5585,Final Dividend - Rs 194/ Special Dividend - Rs 183 Per Share,fits
+S001332,2023-05-09,OFSS,DIVIDEND,1.064607,,,,225,3707.6,3432.35,Interim Dividend - Rs 225 Per Share,fits
+S002112,2023-05-12,AURIGROW,RIGHTS,1.153846,2,1,1,,1.25,1.2,Rights 2:1 @ Premium Rs 0/-,fits
+S000380,2023-05-30,VEDL,DIVIDEND,1.065638,,,,18.5,300.35,283.2,Interim Dividend - Rs 18.50 Per Share,fits
+S001328,2023-05-30,SHREERAMA,RIGHTS,1.144138,11,10,9,,11.85,11.6,Rights 11:10@ Premium Rs 4/-,"looked at by hand: text and price read right, the market moved differently that day"
+S001852,2023-05-30,PRAXIS,RIGHTS,1.235106,13,20,10,,19.35,17.75,Rights 13:20 @ Premium Rs 5/-,"looked at by hand: text and price read right, the market moved differently that day"
+S002358,2023-06-01,DIL,RIGHTS,1.031501,3,7,15,,16.7,16.7,Rights 3:7 @ Premium Rs 5/-,fits
+S001670,2023-06-02,NECCLTD,RIGHTS,1.080293,9,10,18,,21.35,21.05,Rights 9:10 @ Premium Rs 8/-,fits
+S001375,2023-06-09,BEPL,DIVIDEND,1.104348,,,,15,158.75,144.75,Annual General Meeting/Dividend - Re 1 Per Share/ Special Dividend - Rs 14 Per Share,fits
+S002304,2023-06-14,UDAICEMENT,RIGHTS,1.281081,4,5,18,,35.55,27.5,Rights 4:5 @ Premium Rs 14/-,fits
+S002057,2023-07-06,SRPL,RIGHTS,1.200000,1,1,2.3,,3.45,3,Rights 1:1 @ Premium Rs 1.30/-,fits
+S002065,2023-07-20,NOVARTIND,DIVIDEND,1.055371,,,,47.5,905.35,852,Annual General Meeting/Dividend - Rs 10 Per Share/Special Dividend - Rs 37.50 Per Share,fits
+S002373,2023-07-24,VCL,IGNORE,,,,,,2.35,2.3,Rights 1:2 @ Premium Re 1.50/-,price of the right above the market price: no factor
+S001082,2023-07-28,XCHANGING,DIVIDEND,1.145349,,,,15,118.2,103,Interim Dividend - Rs 15 Per Share,fits
+S002450,2023-08-02,PPLPHARMA,RIGHTS,1.024002,5,46,81,,106.45,103.5,Rights 5:46 @ Premium Rs 71/-,fits
+S000324,2023-08-04,CHENNPETRO,DIVIDEND,1.069867,,,,27,413.45,391,Dividend - Rs 27 Per Share,fits
+S000102,2023-08-17,IVC,DIVIDEND,1.100000,,,,0.8,8.8,8,Annual General Meeting/Dividend - Re 0.80 Per Share,fits
+S001459,2023-08-18,GREENPOWER,RIGHTS,1.086042,19,62,10,,15.1,13.85,Rights 19:62 @ Premium Rs 0/-,fits
+S002215,2023-09-05,NGIL,RIGHTS,1.021615,1,7,40,,48.15,48,Rights 1:7 @ Premium Rs 30/-,fits
+S000051,2023-09-07,GSFC,DIVIDEND,1.055882,,,,10,188.95,179.8,Annual General Meeting/Dividend - Rs 10 Per Share,fits
+S001320,2023-09-20,PTC,DIVIDEND,1.054833,,,,7.8,150.05,139.8,Dividend - Rs 7.80 Per Share,fits
+S001763,2023-09-22,BHANDARI,RIGHTS,1.036795,3,26,4.5,,6.85,6.35,Rights 3:26 @ Premium Rs 3.50/-,fits
+S002274,2023-09-28,MARSHALL,RIGHTS,1.146454,7,10,44.8,,64.95,59,Rights 7:10 @ Premium Rs 34.80/-,fits
+S001718,2023-12-14,LLOYDSENGG,RIGHTS,1.039597,1,17,15.5,,49.3,46.15,Rights 1:17 @ Premium Rs 14.50/-,fits
+S001611,2024-01-12,SKIPPER,RIGHTS,1.023581,1,10,194,,259.85,253,Rights 1:10 @ Premium Rs 193/-,fits
+S001642,2024-01-19,ADROITINFO,RIGHTS,1.417228,3,2,15,,29.45,20.4,Rights 3:2 @ Premium Rs 5/-,fits
+S000676,2024-01-25,MAGNUM,RIGHTS,1.048704,2,11,54,,77.35,70.55,Rights 2:11 @ Premium Rs 44/-,fits
+S001547,2024-01-30,NAGREEKEXP,RIGHTS,1.818492,3,2,20,,80.05,43.15,Rights 3:2 @ Premium Rs 15/-,fits
+S000278,2024-02-01,SAMMAANCAP,RIGHTS,1.121849,1,2,150,,222.5,196,Rights 1:2 @ Premium Rs 148/-,fits
+S002134,2024-02-22,SILGO,RIGHTS,1.166667,1,1,25,,35,29.4,Rights 1:1 @ Premium Rs 15/-,fits
+S001082,2024-02-23,XCHANGING,DIVIDEND,1.095785,,,,15,171.6,153.15,Interim Dividend - Rs 15 Per Share,fits
+S002072,2024-02-23,GLOBE,RIGHTS,1.220779,1,1,3,,4.7,3.75,Rights 1:1 @ Premium Rs 1/-,fits
+S001065,2024-02-27,SOUTHBANK,RIGHTS,1.088615,1,4,22,,37.1,33.4,Rights 1:4 @ Premium Rs 21/-,fits
+S000896,2024-03-15,HCC,RIGHTS,1.041702,13,118,21,,35.2,34.05,Rights 13:118 @ Premium Rs 20/-,fits
+S001618,2024-03-15,BALKRISHNA,RIGHTS,1.446363,2,1,21,,39.1,25.7,Rights 2:1 @ Premium Rs 11/-,fits
+S000361,2024-03-21,JYOTISTRUC,RIGHTS,1.052092,6,37,15,,23.25,21.05,Rights 6:37 @ Premium Rs 13/-,fits
+S001233,2024-03-26,TIL,RIGHTS,3.618306,28,10,10,,557.6,157.15,Rights 28:10 @ Premium Rs 0/-,fits
+S000874,2024-04-23,IIFL,RIGHTS,1.029484,1,9,300,,420.4,408.9,Rights 1:9 @ Premium Rs 298/-,fits
+S001856,2024-04-23,ASTERDM,DIVIDEND,1.298470,,,,118,513.35,397,Special Dividend - Rs 118 Per Share,fits
+S001944,2024-05-07,AGASTYAEN,RIGHTS,1.105263,1,2,18,,25.2,22.35,Rights 1:2 @ Premium Rs 8/-,fits
+S002166,2024-05-07,AJOONI,RIGHTS,1.134199,1,1,5,,6.55,6.3,Rights 1:1 @ Premium Rs 3/-,fits
+S001710,2024-05-15,VIJIFIN,RIGHTS,1.345906,8,11,1.5,,3.85,2.95,Rights 8:11 @ Premium Re 0.50/-,fits
+S001882,2024-05-15,SOLARA,RIGHTS,1.085188,1,3,375,,546.65,488,Rights 1:3 @ Premium Rs 365/-,fits
+S002146,2024-05-15,KEEPLEARN,RIGHTS,1.575264,7,9,1,,6.05,4,Rights 7:9 @ Premium Rs 0/-,fits
+S002215,2024-05-30,NGIL,RIGHTS,1.176358,4,10,25,,52.6,48.45,Rights 4:10 @ Premium Rs 15/-,fits
+S002408,2024-06-18,KSHITIJPOL,RIGHTS,1.081123,4,5,6.4,,7.7,7.45,Rights 4:5 @ Premium Rs 4.40/-,fits
+S001052,2024-06-19,SOBHA,RIGHTS,1.027396,6,47,1651,,2159.7,2075.75,Rights 6:47 @ Premium Rs 1641/-,fits
+S001763,2024-06-19,BHANDARI,RIGHTS,1.099261,15,32,6.26,,8.73,7.98,Rights 15:32 @ Premium Rs 5.26/-,fits
+S002351,2024-06-20,MITCON,RIGHTS,1.162709,6,19,76,,182.29,150,Rights 6:19 @ Premium Rs 66/-,fits
+S001428,2024-06-25,SEPC,RIGHTS,1.037198,6,55,13,,20.46,19.68,Rights 6:55 @ Premium Rs 3,fits
+S002221,2024-07-04,JAIPURKURT,RIGHTS,1.156921,100,224,30,,53.52,43.94,Rights 100:224 @ Premium Rs 20/-,fits
+S001325,2024-07-05,INVENTURE,RIGHTS,1.039102,1,4,2.33,,2.87,2.82,Rights 1:4 @ Premium Rs 1.33/-,fits
+S000426,2024-07-16,INDOWIND,RIGHTS,1.052861,1,5,22.5,,32.2,29.05,Rights 1:5 @ Premium Rs 12.50/-,fits
+S001721,2024-07-16,GATECH,RIGHTS,1.159664,1,1,1,,1.38,1.2,Rights 1:1 @ Premium Rs 0/-,fits
+S001825,2024-07-16,GATECHDVR,RIGHTS,1.527187,1,1,1,,3.23,2.22,Rights 1:1 @ Premium Rs 0/-,fits
+S001459,2024-08-13,GREENPOWER,RIGHTS,1.080457,10,51,13,,23.82,21.5,Rights 10:51 @ Premium Rs 3/-,fits
+S002479,2024-08-14,VINNY,RIGHTS,1.414348,1,1,2,,4.83,3.59,Rights 1:1 @ Premium Rs 1/-,fits
+S002568,2024-08-22,ATALREAL,RIGHTS,1.028302,1,2,7,,7.63,7.57,Rights 1:2 @ Premium Rs 5/-,fits
+S002390,2024-08-23,AKSHAR,RIGHTS,1.509804,13,8,1,,2.2,1.58,Rights 13:8 @ Premium Rs 0/-,fits
+S001262,2024-08-28,VARDMNPOLY,RIGHTS,1.133435,7,23,6,,12.11,10.9,Rights 7:23 @ Premium Rs 5/-,fits
+S001141,2024-08-30,DUCON,RIGHTS,1.081860,1,4,7,,11.26,10.35,Rights 1:4 @ Premium Rs 6/-,fits
+S001455,2024-09-05,ORIENTALTL,RIGHTS,1.289257,3,2,11,,17.57,13.99,Rights 3:2 @ Premium Re 1/-,fits
+S002196,2024-09-11,SGIL,RIGHTS,1.024832,1,10,325,,443.1,444.95,Rights 1:10 @ Premium Rs 315/-,fits
+S002452,2024-09-13,NARMADA,RIGHTS,1.319969,9,5,15,,24.08,18.95,Rights 9:5 @ Premium Rs 5/-,fits
+S002562,2024-09-13,SADHNANIQ,RIGHTS,1.300977,1,3,6.06,,81.22,59.25,Rights 1:3 @ Premium Rs 5.06/-,fits
+S002017,2024-10-03,MITTAL,RIGHTS,1.042683,1,2,2,,2.28,2.24,Rights 1:2 @ Premium Re 1/-,fits
+S000015,2024-10-07,GEOJITFSL,RIGHTS,1.110635,1,6,50,,165.18,147.49,Rights 1:6 @ Premium Rs 49/-,fits
+S001992,2024-10-25,HINDWAREAP,RIGHTS,1.047956,119,758,220,,331.95,309.05,Rights 119:758 @ Premium Rs 218/-,fits
+S000992,2024-11-26,UPL,RIGHTS,1.042488,1,8,360,,568.55,545,Rights 1:8 @ Premium Rs 358/-,fits
+S002752,2024-11-29,VHLTD,RIGHTS,1.095418,7,10,112,,142.05,132.5,Rights 7:10 @ Prm Rs 102/-,fits
+S002505,2024-12-12,AVONMORE,RIGHTS,1.069355,5,24,10,,16.03,15.65,Rights 5:24 @ Premium Rs 9/-,fits
+S002171,2024-12-20,MOKSH,RIGHTS,1.139434,14,23,15,,22.17,21.89,Rights 14:23 @ Premium Rs 13/-,"looked at by hand: text and price read right, the market moved differently that day"
+S001063,2024-12-27,DHANBANK,RIGHTS,1.232224,14,25,21,,44.21,32.99,Rights 14:25 @ Premium Rs 11/-,fits
+S001567,2025-01-08,CAMLINFINE,RIGHTS,1.023494,5,41,110,,139.45,134.85,Rights 5:41 @ Premium Rs 109/-,fits
+S000866,2025-01-15,CALSOFT,RIGHTS,1.730282,3,1,10,,22.87,13.63,Rights 3:1 @ Premium Rs 0/-,fits
+S002072,2025-01-17,GLOBE,RIGHTS,1.152778,1,2,3,,4.98,4.35,Rights 1:2 @ Premium Rs 1/-,fits
+S000361,2025-02-10,JYOTISTRUC,RIGHTS,1.116315,9,26,16,,26.9,23.46,Rights 9:26 @ Premium Rs 14/-,fits
+S000168,2025-02-11,THANGAMAYL,RIGHTS,1.032167,2,15,1400,,1904.5,1839,Rights 2:15 @ Premium Rs 1390/-,fits
+S001920,2025-02-14,MSTCLTD,DIVIDEND,1.056318,,,,32,600.2,556,Interim Dividend - Rs 32 Per Share,fits
+S002898,2025-03-10,ABINFRA,RIGHTS,1.108583,1,5,37.5,,90.95,82.98,Rights 1:5 @ Premium Rs 27.50/-,fits
+S002127,2025-03-13,IRISDOREME,RIGHTS,1.046200,1,6,35,,50.66,47.1,Rights 1:6 @ Premium Rs 33/-,fits
+S001852,2025-03-20,PRAXIS,RIGHTS,1.046400,11,30,10,,11.98,11.98,Rights 11:30 @ Premium Rs 5/-,fits
+S002523,2025-03-24,BTML,RIGHTS,1.035724,4,9,8,,9.01,9.05,Rights 4:9 @ Premium Rs 7/-,fits
+S002461,2025-04-04,FUSION,RIGHTS,1.032747,55,91,131,,143.04,142,Rights 55:91 @ Premium Rs 121/-,fits
+S001718,2025-04-28,LLOYDSENGG,RIGHTS,1.130797,9,34,32,,71.53,63,Rights 9:34 @ Premium Rs 31/-,fits
+S001825,2025-04-28,GATECHDVR,IGNORE,,,,,,0.88,0.83,Rights 51:82 @ Premium Rs 0/-,price of the right above the market price: no factor
+S002049,2025-04-29,MAXIND,RIGHTS,1.058592,19,100,150,,229.59,216,Rights 19:100 @ Premium Rs 140/-,fits
+S000341,2025-04-30,BASML,RIGHTS,1.044066,10,43,27,,34.78,33.16,Rights 10:43 @ Premium Rs 22/-,fits
+S002816,2025-05-07,AVANTEL,RIGHTS,1.052225,10,121,40,,114.35,109,Rights 10:121@ Premium Rs 38/-,fits
+S001183,2025-05-14,M&MFIN,RIGHTS,1.027758,1,8,194,,256.3,252.3,Rights 1:8 @ Premium Rs 192/-,fits
+S001240,2025-05-23,MAHLIFE,RIGHTS,1.088433,3,8,257,,366.05,345.25,Rights 3:8 @ Premium Rs 247/-,fits
+S001428,2025-05-23,SEPC,RIGHTS,1.060712,11,50,10,,14.65,14,Rights 11: 50 @ Premium Rs 0/-,fits
+S000366,2025-05-30,JAGRAN,DIVIDEND,1.077821,,,,6,83.1,76.01,Interim Dividend - Rs 6 Per Share,fits
+S002208,2025-06-05,UGROCAP,RIGHTS,1.020634,50,189,162,,179.33,175.74,Rights 50:189 @ Premium Rs 152/-,fits
+S002398,2025-06-12,ETHOSLTD,RIGHTS,1.035279,4,43,1800,,3002,2842.3,Rights 4:43@ Premium Rs 1790/-,fits
+S001762,2025-06-18,CAPTRUST,RIGHTS,1.026117,5,14,82,,90.78,88.89,Rights 5:14 @ Premium Rs 72/-,fits
+S001680,2025-06-26,CCAVENUE,RIGHTS,1.118539,67,267,10,,21.2,19.29,Rights 67:267 @ Premium Rs 9/-,fits
+S001260,2025-06-30,ONIDA,RIGHTS,1.078145,3,14,10,,16.97,16.4,Rights 3:14 @ Premium Rs 9/-,fits
+S000950,2025-07-04,TTL,RIGHTS,1.026852,4,27,12,,15.05,14.41,Rights 4:27 @ Premium Rs 11/-,fits
+S002735,2025-07-07,EXICOM,RIGHTS,1.039025,3,20,143,,200.83,192.5,Rights 3:20 @ Premium Rs 133/-,fits
+S001127,2025-07-15,KILITCH,RIGHTS,1.021884,2,23,357,,487.5,471,Rights 2:23 @ Premium Rs 347/-,fits
+S002648,2025-07-18,VALIANTLAB,RIGHTS,1.076710,1,4,75,,116.5,106.85,Rights 1:4 @ Premium Rs 65/-,fits
+S001834,2025-07-23,MAHLOG,RIGHTS,1.095780,3,8,277,,407.65,370,Rights 3:8 @ Premium Rs 267/-,fits
+S001964,2025-07-24,SPANDANA,RIGHTS,1.051538,10,41,230,,306.65,289,Rights 10:41 @ Premium Rs 220/-,fits
+S001009,2025-07-25,JTEKTINDIA,RIGHTS,1.022190,1,11,108.1,,146.18,142.5,Rights 1:11 @ Premium Rs 107.10/-,fits
+S001539,2025-08-01,CYBERMEDIA,RIGHTS,1.062676,2,5,15.8,,19.91,18.51,Rights 2:5 @ Premium Rs 5.80/-,fits
+S002702,2025-08-06,DAVANGERE,RIGHTS,1.031605,13,25,3.05,,3.35,3.3,Rights 13:25 @ Premium Rs 2.05/-,fits
+S002884,2025-08-14,LLOYDSENT,RIGHTS,1.093515,1,5,39,,80.1,70.81,Rights 1:5 @ Premium Rs 38/-,fits
+S002488,2025-08-22,SARVESHWAR,RIGHTS,1.053147,12,47,6,,7.98,7.74,Rights 12:47 @ Premium Rs 5/-,fits
+S000289,2025-09-12,NDTV,RIGHTS,1.259815,3,4,82,,158.06,119.18,Rights 3:4 @ Premium Rs 78/-,fits
+S002079,2025-09-16,SHRADHA,RIGHTS,1.158265,3,5,40,,62.93,58.95,Rights 3:5 @ Premium Rs 38/-,fits
+S002252,2025-09-26,3IINFOLTD,RIGHTS,1.055098,2,9,17,,23.85,22.58,Rights 2:9 @ Premium Rs 7/-,fits
+S000397,2025-10-06,CYBERTECH,DIVIDEND,1.079716,,,,20,270.89,242,Special Dividend - Rs 20 Per Share,fits
+S001762,2025-10-10,CAPTRUST,RIGHTS,1.524376,1,1,14,,44.87,30.91,Rights 1:1 @ Premium Rs 4/-,fits
+S001124,2025-10-14,DELPHIFX,RIGHTS,1.074727,23,49,191,,244.14,226.1,Rights 23:49 @ Premium Rs 181/-,fits
+S002597,2025-10-14,UTKARSHBNK,RIGHTS,1.177950,8,13,14,,23.2,19.4,Rights 8:13 @ Premium Rs 4/-,fits
+S002609,2025-11-14,ATL,RIGHTS,1.066500,3,19,20,,36.85,32,Rights 3:19 @ Premium Rs 18/-,fits
+S000722,2025-11-17,ADANIENT,RIGHTS,1.031475,3,25,1800,,2516.8,2460,Rights 3:25 @ Premium Rs 1799/-,fits
+S000102,2025-11-21,IVC,DIVIDEND,1.058140,,,,0.5,9.1,8.5,Interim Dividend - Rs 0.50 Per Share,fits
+S000457,2025-12-04,PATELENG,RIGHTS,1.035242,7,40,27,,35,33.5,Rights 7:40 @ Premium Rs 26/-,fits
+S000896,2025-12-05,HCC,RIGHTS,1.187980,277,630,12.5,,25.94,19.99,Rights 277:630 @ Premium Rs 11.50/-,fits
+S001778,2025-12-12,NACLIND,RIGHTS,1.090823,5,31,76.7,,191.5,170.15,Rights 5:31 @ Premium Rs 75.70/-,fits
+S003038,2025-12-17,KRISHIVAL,RIGHTS,1.052992,45,301,300,,489.35,462.45,Rights 45:301 @ Premium Rs 290/-,fits
+S002178,2025-12-23,VINEETLAB,RIGHTS,1.184987,13,12,30,,42.87,41.1,Rights 13:12 @ Premium Rs 20/-,"looked at by hand: text and price read right, the market moved differently that day"
+S001203,2025-12-26,HILTON,RIGHTS,1.130215,14,29,28.32,,43.83,41.14,Rights 14:29 @ Premium Rs 18.32/-,fits
+S002134,2026-01-05,SILGO,RIGHTS,1.063493,3,10,60,,80.94,77.3,Rights 3:10 @ Premium Rs 50/-,fits
+S002946,2026-02-11,STALLION,RIGHTS,1.176201,19,41,99,,187.88,157.2,Rights 19:41 @ Premium Rs 89/-,fits
+S001364,2026-02-16,ONELIFECAP,RIGHTS,1.047125,300,167,15,,16.13,16,Rights 300:167 @ Premium Rs 5/-,fits
+S002562,2026-02-18,SADHNANIQ,RIGHTS,3.709772,8,1,1,,5.61,1.66,Rights 8:1 @ Premium Rs 0/-,fits
+S002653,2026-02-18,SICALLOG,RIGHTS,1.199467,11,5,64,,84.42,67,Rights 11:5 @ Premium Rs 54/-,fits
+S001203,2026-02-24,HILTON,RIGHTS,1.051956,29,60,16.68,,19.66,19.5,Rights 29:60 @ Premium Rs 6.68/-,fits
+S001763,2026-02-25,BHANDARI,RIGHTS,1.143823,4,5,2.56,,3.57,3.49,Rights 4:5 @ Premium Rs 1.56/-,"looked at by hand: text and price read right, the market moved differently that day"
+S002979,2026-03-11,PRABHA,RIGHTS,1.028488,5,14,144,,160.94,153.06,Rights 5:14 @ Premium Rs 143/-,fits
+S001870,2026-03-20,MAHAPEXLTD,RIGHTS,1.853908,1,1,10,,126.9,60.6,Rights 1:1 @ Premium Rs 0/-,"looked at by hand: text and price read right, the market moved differently that day"
+S001562,2026-05-20,ESSENTIA,RIGHTS,1.058907,161,250,1.45,,1.69,1.6,Rights 161:250 @ Premium Re 0.45 /-,fits
+S002569,2026-05-21,AVG,RIGHTS,1.030369,8,33,145,,170.8,168,Rights 8:33 @ Premium Rs 135/-,fits
+S001706,2026-06-02,SETCO,DIVIDEND,1.832266,,,,13,28.62,15.93,Interim Dividend - Rs 13 Per Share,fits
+S000366,2026-06-05,JAGRAN,DIVIDEND,1.146628,,,,10,78.2,68.1,Interim Dividend - Rs 7 Per Share & Special Dividend Rs 3 Per Share,fits
+S002815,2026-06-08,RELTD,RIGHTS,1.021619,1,9,101,,128.11,124.11,Rights 1:9 @ Premium 91,fits
+S002188,2026-07-02,GANGAFORGE,RIGHTS,1.258883,3,2,1.63,,2.48,2.33,Rights 3:2 @ Premium Re. 0.63/-,"looked at by hand: text and price read right, the market moved differently that day"
+S000472,2026-07-10,DLINKINDIA,DIVIDEND,1.053032,,,,27.5,546.05,514.65,Dividend - Rs 20 Per Share/Special Dividend - Rs 7.50,fits
+S002355,2026-07-21,INDOBORAX,DIVIDEND,1.090693,,,,40,481.05,440.95,Dividend - Rs 10 Per Share/Special Dividend - Rs 30 Per Share,fits
+S000372,2026-07-31,EXPLEOSOL,DIVIDEND,1.138087,,,,110,906.6,840,Dividend - Rs 110 Per Share,fits
+S001125,2026-08-06,GENESYS,RIGHTS,1.466183,3,5,50,,328.7,215.05,Rights 3:5 @ Premium Rs 45/-,fits
+S001320,2026-08-10,PTC,DIVIDEND,1.127565,,,,23,203.3,180,Interim Dividend - Rs 23 Per Share,fits
+S003340,2026-08-10,MAJESAUT,DIVIDEND,1.053516,,,,25,492.15,443.8,Dividend - Rs 25 Per Share,fits
+S002752,2026-08-20,VHLTD,RIGHTS,1.067001,6,7,115,,133.11,125.05,Rights 6:7 @ Premium Rs 105/-,fits
+S001141,2026-08-25,DUCON,RIGHTS,1.415667,10,13,1,,3.08,2.26,Rights 10:13 @ Premium Rs 0/-,fits
+S003382,2026-08-25,QUINT,IGNORE,,,,,,40.51,42.79,Rights - 7 Ccps And 7 Warrants:40,preference shares and warrants; the price did not fall
+S003217,2026-08-28,JAYKAY,RIGHTS,1.082331,3,19,75,,169.62,151.22,Rights 3:19 @ Premium Rs 74/-,fits
+S000871,2026-09-04,FMGOETZE,DIVIDEND,1.180874,,,,94,613.7,511,Interim Dividend - Rs 7.50 Per Share & Special Dividend Rs 86.50 Per Share,fits
+S002506,2026-09-10,RADIANTCMS,DIVIDEND,1.066225,,,,2.5,40.25,38.2,Dividend - Re 2.50 Per Share,fits
+S000102,2026-09-15,IVC,DIVIDEND,1.083234,,,,0.7,9.11,8.58,Dividend - Re 0.70 Per Share,fits
+S000519,2026-09-15,CENTEXT,RIGHTS,1.098723,3,8,15,,22.37,21.95,Rights 3:8 @ Premium Rs 14/-,fits
+S000155,2026-09-22,GOCLCORP,DIVIDEND,1.070847,,,,30,453.45,421.65,Dividend - Rs 30 Per Share,fits
+S001004,2026-10-15,SHIVAMAUTO,RIGHTS,1.195215,19,25,12,,19.3,17.95,Rights 19:25 @ Premium Rs 10/-,"looked at by hand: text and price read right, the market moved differently that day"
+S002152,2026-11-04,SUVIDHAA,RIGHTS,1.075508,3,8,1.5,,2.02,2.01,Rights 3:8 @ Premium Re 0.50/-,fits
+S002065,2026-11-11,EVONILE,RIGHTS,1.188364,5,12,860,,1865.2,1580,Rights 5:12 @ Premium Rs 855/-,fits
+S000542,2026-11-20,SMLMAH,RIGHTS,1.092892,2,7,3506,,5677.6,5070.2,Rights 2:7 @ Premium Rs 3496/-,fits
+S003274,2026-11-25,BONLON,RIGHTS,1.120235,1,1,30,,38.2,37.5,Rights 1:1 @ Premium Rs 20/-,fits
