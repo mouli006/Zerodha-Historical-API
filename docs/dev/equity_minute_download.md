@@ -176,6 +176,15 @@ reading the 12 year files), `Calc` grouped it again, and a build held all of a s
   minute_scale and our factor (`conversion_from`). The symbol and series fill from the neighbours.
 - `load_minute` rebuilds raw prices: p' = Kite minute x minute_scale. MULTIPLICATIVE raw = p' x ratio; ADDITIVE raw =
   kite_multiplier x (p' + kite_difference). Volume = Kite minute volume x minute_volume_scale x vol_ratio.
+- **Kite day volume 0 (P331):** on 94 days of 77 stocks (29 on 2018-10-03, 18 on 2018-09-05, 18 days of TIL) Kite's day
+  candle has volume 0, so `vol_ratio` is empty in the file. `load_minute` then uses `vol_ratio` and
+  `minute_volume_scale` of the nearest normal day with the same `minute_scale` and `our_factor`
+  (`minute_store.fill_volume_number`). The stored file, the prices and every other day stay as they are. Counted
+  2 Jan 2027, loaded volume / NSE volume: 76 of 76 days outside TIL within 5 %; the minutes' own volume would be right
+  on only 47 of them (ADANIPOWER 5 times, KARDA 20 times too high).
+- **TIL, 18 of these days (P342):** Kite's day candle and its filler minutes are 2.70 / 2.80, so the filler loaded as
+  flat bars at NSE's close of the day, from 09:15 on. The price guard (#298) counts false minutes among the minutes with
+  volume; with a volume number it sees them and leaves these days out (`PRICE_OFF_CLOSE`).
 
 ## Checks (per day; tolerance 0.05% + half of Kite's rounding unit)
 `OK`, `CLOSE_DIFF` (the day close outside the scaled minute low..high), `CLOSING_AUCTION` (the same, on a day whose

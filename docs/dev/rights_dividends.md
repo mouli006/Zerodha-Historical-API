@@ -32,7 +32,7 @@ The first list (2 Jan 2027) has 426 rows, 2015 to 2026: 226 RIGHTS, 189 DIVIDEND
 market, or that NSE's text does not give, was looked at by hand; the reason stands in `note`. The factor stays the formula
 also when the market moved differently that day (ONGC and HAL on 23 Mar 2020, the crash). Prices missing in NSE's file came
 from the companies' offers (JMCPROJECT, PATINTLOG twice, MEGASOFT, TFL). SHAREINDIA 2023: 17 warrants counted like shares at
-700, an assumption that fits the market. IGNORE: DVL five times (the price never fell on its dividend days), rights above the
+700, an assumption that fits the market. IGNORE: DVL (DPL until 2018) five times (the open moved only +0.8 % to -1.2 % on its dividend days, far less than the dividend), rights above the
 market price, debentures and warrants.
 
 ## The formulas

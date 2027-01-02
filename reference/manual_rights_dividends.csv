@@ -4,7 +4,7 @@ S000797,2015-01-23,CANFINHOME,RIGHTS,1.088682,3,10,450,,695.5,638,Rights 3:10 @ 
 S000861,2015-03-03,COALINDIA,DIVIDEND,1.055340,,,,20.7,394.75,373.5,Interim Dividend - Rs 20.70/- Per Share (Purpose Revised),fits
 S001022,2015-03-03,SBT,RIGHTS,1.051140,1,5,400,,564.9,538.85,Rights 1:5 @ Premium Rs 390/- Per Share,fits
 S001172,2015-06-10,POLARIS,DIVIDEND,1.057854,,,,10,182.85,173.3,Annaul General Meeting/Final Dividend Rs 10/- Per Share,fits
-S000798,2015-08-03,DPL,IGNORE,,,,,,78.55,79.2,Annual General Meeting/Dividend - Rs 7.50/- Per Share,the price did not fall on any of the 5 dividend days of this stock 2015-2019; amount doubtful
+S000798,2015-08-03,DPL,IGNORE,,,,,,78.55,79.2,Annual General Meeting/Dividend - Rs 7.50/- Per Share,the open moved only +0.8 % to -1.2 % on the 5 dividend days 2015-2019; far less than the dividend; amount doubtful
 S000102,2015-08-05,IVC,DIVIDEND,1.063260,,,,1.3,21.85,20.35,Dividend - Rs 1.30/- Per Share,fits
 S001545,2015-08-05,LFIC,DIVIDEND,1.069767,,,,3,46,42,Annual General Meeting/Dividend- Rs 3/- Per Share,fits
 S001294,2015-09-10,PNBGILTS,DIVIDEND,1.057471,,,,1.5,27.6,26.5,Annual General Meeting /Dividend - Rs 1.50/- Per Share,fits
@@ -22,7 +22,7 @@ S001115,2016-03-29,KOTHARIPET,DIVIDEND,1.053476,,,,1,19.7,19.3,Interim Dividend 
 S000494,2016-04-06,HINDZINC,DIVIDEND,1.147465,,,,24,186.75,163,Special Dividend - Rs 24/- Per Share (Purpose Revised),fits
 S000121,2016-05-31,INDIANCARD,DIVIDEND,1.053062,,,,12,238.15,230,Special Dividend Rs.12/- Per Share,fits
 S000102,2016-07-29,IVC,DIVIDEND,1.069971,,,,1.2,18.35,16.9,Dividend - Rs 1.20/- Per Share,fits
-S000798,2016-08-03,DPL,IGNORE,,,,,,87,87.1,Annual General Meeting/Dividend Rs 8/- Per Share,the price did not fall on any of the 5 dividend days of this stock 2015-2019; amount doubtful
+S000798,2016-08-03,DPL,IGNORE,,,,,,87,87.1,Annual General Meeting/Dividend Rs 8/- Per Share,the open moved only +0.8 % to -1.2 % on the 5 dividend days 2015-2019; far less than the dividend; amount doubtful
 S001545,2016-08-04,LFIC,DIVIDEND,1.072464,,,,3.5,51.8,46,Annual General Meeting/ Dividend - Rs 3.50 Per Share,fits
 S000910,2016-09-15,CREST,RIGHTS,1.166073,1,2,50,,87.3,77.9,Rights 1:2@Prem Rs 40,fits
 S001193,2016-09-21,NOIDATOLL,DIVIDEND,1.066815,,,,1.5,23.95,22.6,Annual General Meeting/ Dividend - Rs 1.50/- Per Share,fits
@@ -41,7 +41,7 @@ S000105,2017-04-07,VSSL,RIGHTS,1.373007,2,3,50,,155.85,109,Rights 2:3 @ Premium 
 S000380,2017-04-11,VEDL,DIVIDEND,1.069507,,,,17.7,272.35,256.5,Interim Dividend Rs 17.70 Per Share,fits
 S000460,2017-06-08,LEEL,DIVIDEND,1.086207,,,,20,252,229.75,Special Dividend Rs 20/- Per Share,fits
 S000567,2017-07-17,INTELLECT,RIGHTS,1.067510,5,22,86,,130.6,118.9,Rights 5:22 @ Premium Rs 81/-,fits
-S000798,2017-07-28,DPL,IGNORE,,,,,,83.8,83.35,Annual General Meeting/Dividend - Rs 2/- Per Share / Annual General Meeting/Dividend - Rs 8/- Per Share,the price did not fall on any of the 5 dividend days of this stock 2015-2019; amount doubtful
+S000798,2017-07-28,DPL,IGNORE,,,,,,83.8,83.35,Annual General Meeting/Dividend - Rs 2/- Per Share / Annual General Meeting/Dividend - Rs 8/- Per Share,the open moved only +0.8 % to -1.2 % on the 5 dividend days 2015-2019; far less than the dividend; amount doubtful
 S000324,2017-08-14,CHENNPETRO,DIVIDEND,1.057424,,,,21,386.7,369.05,Annual General Meeting/Dividend - Rs 21 Per Share,fits
 S000108,2017-10-04,INDHOTEL,RIGHTS,1.068517,1,5,75,,121.9,115,Rights 1:5 @ Premium Rs 74/-,fits
 S000069,2017-10-12,KARURVYSYA,RIGHTS,1.073353,1,6,76,,145.7,133.4,Rights 1:6 @ Premium Rs 74/-,fits
@@ -50,7 +50,7 @@ S000759,2017-11-17,VIPCLOTHNG,RIGHTS,1.133345,1,4,26,,63.15,54.95,Rights 1:4 @ P
 S001084,2017-12-05,LAKSHVILAS,RIGHTS,1.077468,1,3,122,,171.25,157,Rights 1:3 @ Premium Rs 112/-,fits
 S000442,2017-12-15,SUMEETINDS,RIGHTS,1.175820,3,7,16,,31.9,30.45,Rights 3:7 @ Premium Rs 14/-,"looked at by hand: text and price read right, the market moved differently that day"
 S001283,2017-12-28,SHALPAINTS,RIGHTS,1.058156,6,32,140,,214.75,205,Rights 6:32 @ Premium Rs 138/-,fits
-S000160,2018-01-31,TATASTEEL,RIGHTS,1.049608,4,25,510,,775.85,735.5,Rights - 4:25 Fully Paid Up Shares @ Premium Rs 500/- Per Share / 2:25 Partly Paid Up Shares @ Premium Rs 605/- Per Share,fits
+S000160,2018-01-31,TATASTEEL,RIGHTS,1.061108,6,25,545,,775.85,735.5,Rights - 4:25 Fully Paid Up Shares @ Premium Rs 500/- Per Share / 2:25 Partly Paid Up Shares @ Premium Rs 605/- Per Share,two rights together: 4:25 at 510 and 2:25 partly paid at 615 = 6:25 at 545 on average
 S000261,2018-02-16,NATIONALUM,DIVIDEND,1.066667,,,,4.7,75.2,71.1,Interim Dividend - Rs 4.70 Per Share (Purpose Revised),fits
 S000008,2018-02-21,SJVN,DIVIDEND,1.053371,,,,1.9,37.5,35.5,Interim Dividend - Rs 1.90 Per Share,fits
 S000861,2018-03-16,COALINDIA,DIVIDEND,1.059140,,,,16.5,295.5,280.3,Interim Dividend Rs 16.50 Per Share (Purpose And Date Revised),fits
@@ -59,7 +59,7 @@ S000321,2018-05-24,INGERRAND,DIVIDEND,1.300305,,,,202,874.65,632.05,Special Divi
 S000998,2018-06-07,POLYPLEX,DIVIDEND,1.064690,,,,30,493.75,465,Interim Dividend- Rs 30 Per Share (Purpose Revised),fits
 S001697,2018-06-21,MAXVIL,RIGHTS,1.038533,67,66,61,,65.85,64.15,Rights 67:66 @ Premium Rs 51/-,fits
 S001848,2018-07-04,21STCENMGM,DIVIDEND,1.072359,,,,2.5,37.05,35,Annual General Meeting/Dividend Rs 2.50/- Per Share,fits
-S000798,2018-07-30,DPL,IGNORE,,,,,,111.3,110,Annual General Meeting/Dividend- Rs 8 Per Share,the price did not fall on any of the 5 dividend days of this stock 2015-2019; amount doubtful
+S000798,2018-07-30,DPL,IGNORE,,,,,,111.3,110,Annual General Meeting/Dividend- Rs 8 Per Share,the open moved only +0.8 % to -1.2 % on the 5 dividend days 2015-2019; far less than the dividend; amount doubtful
 S000324,2018-08-14,CHENNPETRO,DIVIDEND,1.057222,,,,18.5,341.8,319.35,Annual General Meeting/Dividend Rs- 18.50 Per Share,fits
 S000494,2018-10-31,HINDZINC,DIVIDEND,1.074864,,,,20,287.15,268,Interim Dividend - Rs 20 Per Share,fits
 S000380,2018-11-06,VEDL,DIVIDEND,1.082745,,,,17,222.45,207.7,Interim Dividend - Rs 17 Per Share,fits
@@ -82,7 +82,7 @@ S000655,2019-06-20,GRAPHITE,DIVIDEND,1.095199,,,,35,402.65,363.25,Annual General
 S001057,2019-06-24,TATASTLLP,RIGHTS,1.171491,15,7,500,,636.7,560,Rights 15:7@ Premium Rs 490 Per Share,fits
 S000064,2019-07-17,PTL,DIVIDEND,1.063452,,,,2.5,41.9,40.3,Annual General Meeting/Dividend - Rs 2.50 Per Share,fits
 S000715,2019-07-30,KOTARISUG,DIVIDEND,1.053763,,,,0.5,9.8,9.5,Annual General Meeting/Dividend - Rs 0.50 Per Share,fits
-S000798,2019-08-05,DVL,IGNORE,,,,,,83.15,82.95,Annual General Meeting/Dividend - Rs 5 Per Share,the price did not fall on any of the 5 dividend days of this stock 2015-2019; amount doubtful
+S000798,2019-08-05,DVL,IGNORE,,,,,,83.15,82.95,Annual General Meeting/Dividend - Rs 5 Per Share,the open moved only +0.8 % to -1.2 % on the 5 dividend days 2015-2019; far less than the dividend; amount doubtful
 S001444,2019-08-19,PRESSMN,DIVIDEND,1.065728,,,,1.4,22.7,22.5,Annual General Meeting/Dividend - Rs 1.40 Per Share,fits
 S000305,2019-09-09,BALMLAWRIE,DIVIDEND,1.066485,,,,11,176.45,169.15,Annual General Meeting/Dividend - Rs 11 Per Share,fits
 S000882,2019-09-11,GFLLIMITED,DIVIDEND,1.065238,,,,3.5,57.15,56.3,Annual General Meeting/Dividend - Rs 3.50 Per Share,fits
@@ -177,7 +177,7 @@ S001332,2021-05-17,OFSS,DIVIDEND,1.057234,,,,200,3694.4,3540,Interim Dividend - 
 S001931,2021-05-20,VIKASLIFE,RIGHTS,1.152745,2,5,1.85,,3.45,3.1,Rights 2:5 @ Premium Re 0.85/-,fits
 S001231,2021-06-09,VIKASECO,RIGHTS,1.383655,13,10,1.35,,2.65,1.95,Rights 13:10 @ Premium Rs 0.35/-,fits
 S000186,2021-07-08,HINDPETRO,DIVIDEND,1.080219,,,,22.75,306.35,285,Dividend - Rs 22.75 Per Share,fits
-S001390,2021-07-12,MEGASOFT,RIGHTS,1.183925,2,3,10,,16.35,13.25,Rights 2:3,"price at par, record date 2021-07-13; NSE file has none"
+S001390,2021-07-12,MEGASOFT,RIGHTS,1.183925,2,3,10,,16.35,13.25,Rights 2:3,"price 10 (at par) from the rights issue notice, record date 2021-07-13; NSE file has none"
 S002066,2021-08-04,GOODYEAR,DIVIDEND,1.081844,,,,98,1295.4,1160,Annual General Meeting/Dividend - Rs 18 Per Share Special Dividend Rs 80 Per Share,fits
 S001852,2021-09-07,PRAXIS,RIGHTS,1.851901,11,8,11.35,,55.25,28.6,Rights 11:8 @ Premium Rs 6.35/-,fits
 S000042,2021-09-08,ASIANTILES,RIGHTS,1.183206,19,29,100,,164.25,143,Rights 19:29 @ Premium Rs 90/-,fits

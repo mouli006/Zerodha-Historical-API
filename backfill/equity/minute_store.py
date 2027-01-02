@@ -9,6 +9,8 @@ load_minute() rebuilds raw prices from the stored conversion of each day (docs/d
     p' = Kite minute x minute_scale (Kite's minute and day histories are not always on the same scale)
     MULTIPLICATIVE: raw = p' x ratio;  ADDITIVE: raw = kite_multiplier x (p' + kite_difference)
     volume: raw = Kite minute volume x minute_volume_scale x vol_ratio
+A day whose Kite day candle has volume 0 has no vol_ratio of its own: fill_volume_number() lends it the number of the
+nearest normal day when it is loaded (P331; the stored file is not changed).
 and "ours" divides raw prices by today's cumulative factor of the day (adjustments.factor_on), volume times it.
 With clean=True (default) the stored bars are cleaned first (clean_bars): Kite pads some sessions with all-zero bars,
 and a few bars have a negative volume or a high / low that does not contain the open / close. A day whose check has
@@ -178,6 +180,7 @@ def load_minute(security_id_or_symbol, start=None, end=None, prices="raw", folde
         m, counts = clean_bars(m)
     cols = ["date", "symbol", "kind", "ratio", "kite_multiplier", "kite_difference", "vol_ratio", "minute_scale",
             "minute_volume_scale"]
+    days = fill_volume_number(days)
     m = m.merge(days[cols], on="date", how="inner").sort_values("ts", kind="stable").reset_index(drop=True)
     out = m[["ts", "open", "high", "low", "close", "volume"]].copy()
     if prices != "kite":
@@ -195,6 +198,34 @@ def load_minute(security_id_or_symbol, start=None, end=None, prices="raw", folde
     if clean:
         out.attrs["clean"] = counts
     return out
+
+
+def fill_volume_number(days):
+    """days.parquet rows with a volume number for the days whose Kite day candle has volume 0 (P331): vol_ratio = bhav
+    volume / Kite day volume stays empty there, so every loaded volume was empty (ACC 2018-10-03) and the price guard
+    saw no traded minute (TIL 2017-11-06, P342). Such a day takes vol_ratio and minute_volume_scale of the nearest
+    normal day (the earlier of two equally near) with the same minute_scale and our_factor; never the minutes' own
+    volume, which can be on another scale (ADANIPOWER 2018-10-03: 5 times NSE's). A normal day has both numbers and a
+    minute and a bhavcopy volume > 0. Without one, or without the needed columns, the day stays as it is. Returns days
+    itself when nothing changes, else a copy; no price column is touched."""
+    need = ["date", "kite_volume", "bhav_volume", "minute_volume", "vol_ratio", "minute_volume_scale", "minute_scale",
+            "our_factor"]
+    if any(c not in days for c in need):
+        return days
+    x = {c: pd.to_numeric(days[c], errors="coerce").to_numpy(float) for c in need[1:]}
+    empty = np.flatnonzero(np.isnan(x["vol_ratio"]) & (x["kite_volume"] == 0))
+    if not len(empty):
+        return days
+    number = x["vol_ratio"] * x["minute_volume_scale"]
+    normal = np.isfinite(number) & (number > 0) & (x["minute_volume"] > 0) & (x["bhav_volume"] > 0)
+    when = np.array([d.toordinal() for d in days["date"]])
+    vol_ratio, scale = x["vol_ratio"].copy(), x["minute_volume_scale"].copy()
+    for i in empty:
+        same = np.flatnonzero(normal & (x["minute_scale"] == x["minute_scale"][i]) & (x["our_factor"] == x["our_factor"][i]))
+        if len(same):
+            j = min(same, key=lambda k: (abs(when[k] - when[i]), when[k]))
+            vol_ratio[i], scale[i] = x["vol_ratio"][j], x["minute_volume_scale"][j]
+    return days.assign(vol_ratio=vol_ratio, minute_volume_scale=scale)
 
 
 def convert(m):
