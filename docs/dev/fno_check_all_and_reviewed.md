@@ -11,7 +11,7 @@ Why: Kite has accepted VOLUME_DIFFs almost every day (P5), so the red banner sho
 ## Sidecar `<F&O root>/bhav_review.json`
 - There is one file per root (`fno.fno_root(save folder, underlying, source)`, next to `bhavcopy.log` and `.lock`), for example `<FNO_RAW_KITE>\with_zero_volume\NIFTY_FnO_1min\bhav_review.json`. It is one per root because the lock, the checks and `bhavcopy.log` are all per root, and the with / without stores are checked on their own.
 - Format: JSON `{"version": 1, "underlying", "source", "events": [...]}`, events oldest first, only ever appended (an undo is a new event).
-  - `review`: `date`, `folder`, `at` (IST), `note`, `severity`, `checked_at`, `fingerprint` (the check's whole `counts` dict at review time);
+  - `review`: `date`, `folder`, `at` (IST), `note`, `severity`, `checked_at`, `fingerprint` (the check's whole `counts` dict at review time); a known-gap review also has `known_gap`: the missing contract names;
   - `unreview`: `date`, `folder`, `at`, `note`;
   - `no_bhav`: `date`, `folder`, `at`, `note`, `fetch_line` (the `bhavcopy.log` line that allowed it);
   - `undo_no_bhav`: `date`, `folder`, `at`, `note`.
@@ -46,7 +46,7 @@ Why: Kite has accepted VOLUME_DIFFs almost every day (P5), so the red banner sho
 - Refused for:
   - a day that is not saved, pending, or OK;
   - an already active review;
-  - **Missing > 0**: "N contracts are missing in Kite's files: re-download them while the contract is still live (B10)". Missing contracts must be fixed, not hidden.
+  - **Missing > 0**: "N contracts are missing in Kite's files: re-download them while the contract is still live (B10)". Missing contracts must be fixed, not hidden — unless the stored records prove the broker answered "no candles" for every one of them: then the day can be marked a **known gap** (next section).
 - Red and amber days can be reviewed. `unreview` needs a `review` as the last review event.
 - `bhav_review.banners(days, today, events)` = `bhav.banners` without the actively reviewed `check` / `minor` days and the actively marked `pending_old` days. With no records it gives the same result.
 - CLI: `--review DATE --underlying U --source S [--note] [--folder] [--keep-zero-volume]` and `--unreview`. Both need `--underlying` and `--source`, take the root's lock, and exit 0 when written, 1 when refused (the reason goes to stderr).
@@ -58,6 +58,24 @@ Why: Kite has accepted VOLUME_DIFFs almost every day (P5), so the red banner sho
   - the diff panel has a review bar: a note field + "Mark reviewed", "Unreview" when reviewed, the refusal reason instead of the button, and "An earlier review no longer applies" when void;
   - a grey `reviewed` pill in the status cell;
   - a grey "Reviewed ..." banner.
+
+## Known gap
+A day whose missing contracts the broker does not have (it returned no candles for them) can be closed with a "known gap" mark instead of "Mark reviewed". The day keeps its Missing count and its check; only the banner hides it, like a review.
+
+- `known_gap_refusal(data_root, underlying, source, d)` (reads only, creates nothing: `progress.sqlite` is opened `mode=ro`; a missing file or table is a refusal, never an error) returns `(names, "")` when the `list_days()` entry `d` may be marked, else `([], why)`:
+  1. the same refusals as `review_refusal` for a day not saved, pending or OK; Missing 0 is refused: "no contract is missing; use Mark reviewed";
+  2. `names = fno.missing_in_kite(<day folder>)`; no `bhav_compare.csv` or a number of names different from `counts["missing"]`: refused ("check the day again first");
+  3. for each name the broker's trading symbols are every row of every saved instrument list (`fno.saved_lists`, each list read once for all names) whose `name` column is the underlying, whose type is a known one, whose expiry is on or after the day, and whose `fno.contract_name` of type, expiry and strike is the name — the way `select_contracts` / `redownload_contract` match them. Symbols are never guessed from the text (Kite `NIFTY27FEB28300CE`, Dhan `BSXOPT#1101172`);
+  4. in `<data_root>/progress.sqlite`, table `chunks`, the rows with `run = fno.run_key(underlying, day, source)` and one of those symbols: no symbol or no row is "there is no record that it was asked"; any row not `status = 'DONE'` with `reason = 'NO_CANDLES'` refuses and says what it is (`ZERO_VOLUME` means the broker did send candles);
+  5. an expired contract (expiry before `fno.today_ist()`) needs nothing more. A contract still live (expiry today or later) must have a `run.log` line `=== Re-download of <name> for <day> (` (whole name matched) with `started YYYY-MM-DD HH:MM:SS IST` not later than the row's `updated` (ISO text, seconds): a failed re-download writes the line but does not touch the row, and `tries` is not proof. Otherwise refused: "it is still live: re-download it first";
+  6. the first contract that fails decides and is named in the text.
+- `review(..., note="", known_gap=False)`: `False` is the old behaviour (the Missing > 0 refusal adds the words "or mark it as a known gap"). With `True` `known_gap_refusal` replaces `review_refusal`; the event is a `review` event with one more key `"known_gap": [names]`, and the message says "marked as a known gap" and names the contracts. `review_state`, `unreview`, `banners` and the void / superseded rules work without change: a count change voids the mark, a new day folder supersedes it, and Missing and the severity stay as checked.
+- `marks()`: when a day's last review event has `known_gap`, `info["known_gap"]` = the names. No new top-level key, and `known_gap_refusal` is not called there (it would read large lists on every page load; the check runs on the click).
+- `records()` gains `known_gap` (names or `[]`); `--reviewed-list` prints `  known gap: NAME, NAME` after the root, before the note.
+- CLI: `nifty_bhav.py --known-gap DATE --underlying U --source S [--note] [--folder] [--keep-zero-volume]`, in the same exclusive group as `--review`, same lock, same argument rules and exit codes; undone with `--unreview`.
+- Route: `POST /fno/bhav-review` also accepts `action=known_gap`; nothing else changes in the route.
+- UI: when `review_why` is set and the day's Missing count is above 0, the review bar shows the note field and "Mark known gap" after the reason. An active known gap shows a grey `known gap` pill instead of `reviewed` in the status cell and in the bar, with the contract names and "Unreview". The line above the cards lists known-gap days in their own grey "Known gap (the broker has no candles for the missing contracts): ..." line, not in the "Reviewed" line (taken from `marks.days`).
+- Limits: the mark only hides the day from the banner. The check result, Missing count, `bhav_check.json`, `summary.csv`, `days.csv`, `publish` and `best_source` are not changed, and nothing is written outside `bhav_review.json`.
 
 ## Bhavcopy not published
 - `no_bhav(underlying, day, roots, today, note, undo)` goes over every root of `store_roots(underlying, env, also)`:

@@ -411,8 +411,9 @@ def fno_bhav_marks():
 
 @bp.route("/fno/bhav-review", methods=["POST"])
 def fno_bhav_review():
-    """Mark a checked day reviewed (action=review, refused with missing contracts) or undo it (action=unreview);
-    nifty_bhav.py --review / --unreview. Writes only <root>/bhav_review.json, under the F&O lock."""
+    """Mark a checked day reviewed (action=review, refused with missing contracts) or undo it (action=unreview),
+    or mark its missing contracts a known gap (action=known_gap); nifty_bhav.py --review / --known-gap /
+    --unreview. Writes only <root>/bhav_review.json, under the F&O lock."""
     source, err = fno_source()
     if err:
         return jsonify({"error": err})
@@ -420,16 +421,21 @@ def fno_bhav_review():
         return jsonify({"error": "Not logged in."}), 403
     folder, run_date, underlying, err = fno_args()
     action = request.values.get("action", "review")
-    if not err and action not in ("review", "unreview"):
-        err = "action must be review or unreview."
+    if not err and action not in ("review", "unreview", "known_gap"):
+        err = "action must be review, unreview or known_gap."
     if err:
         return jsonify({"error": err})
     lock, err = locked_fno(folder, underlying, "dashboard review", source)
     if err:
         return jsonify({"error": err})
     try:
-        do = bhav_review.review if action == "review" else bhav_review.unreview
-        message, err = do(folder, underlying, source, run_date, request.values.get("note", "").strip())
+        if action == "unreview":
+            message, err = bhav_review.unreview(folder, underlying, source, run_date, request.values.get("note", "").strip())
+        elif action == "known_gap":
+            message, err = bhav_review.review(folder, underlying, source, run_date,
+                                             request.values.get("note", "").strip(), known_gap=True)
+        else:
+            message, err = bhav_review.review(folder, underlying, source, run_date, request.values.get("note", "").strip())
     except OSError as e:
         message, err = "", str(e)
     finally:

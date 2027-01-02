@@ -254,6 +254,7 @@ The check also fills six columns of the day's `summary.csv`: `Bhav_traded_contra
 ```
 python nifty_bhav.py --missing-all                                  # NIFTY Kite, NIFTY Dhan, SENSEX Kite, SENSEX Dhan
 python nifty_bhav.py --review 2026-10-20 --underlying NIFTY --source kite --note "Kite volume, accepted"
+python nifty_bhav.py --known-gap 2026-12-31 --underlying NIFTY --source kite --note "Kite has no candles for the missing contract"
 python nifty_bhav.py --unreview 2026-10-20 --underlying NIFTY --source kite
 python nifty_bhav.py --no-bhav 2026-11-08 --underlying NIFTY --note "Muhurat: no F&O bhavcopy"
 python nifty_bhav.py --undo-no-bhav 2026-11-08 --underlying NIFTY
@@ -261,7 +262,8 @@ python nifty_bhav.py --reviewed-list
 ```
 
 - `--missing-all` checks every pending day of the four sets, one after another, on the default folders (as `--missing` would for each). A set that fails (its lock busy, a bad folder) doesn't stop the others. At the end it prints one table: days checked, still pending, marked "no bhavcopy", failed, and red days. The exit code is the worst of the four (`1` over `4` over `0`). On the dashboard, **Check all pending (all four)** above the cards does the same. It refuses while a download runs or any of the four is locked. The per-card buttons stay.
-- **Mark reviewed** (diff panel, or `--review`) records that you looked at a checked day's differences. The day then leaves the red or amber banner and shows in a grey "Reviewed" line instead. If the day is checked again and its counts change, the review no longer applies and the day is red again. A day with **missing contracts can't be reviewed**: re-download them while the contract is still live.
+- **Mark reviewed** (diff panel, or `--review`) records that you looked at a checked day's differences. The day then leaves the red or amber banner and shows in a grey "Reviewed" line instead. If the day is checked again and its counts change, the review no longer applies and the day is red again. A day with **missing contracts can't be reviewed** in the usual way: re-download them while the contract is still live, or use **Mark known gap** when the broker has no candles for every one of them.
+- **Mark known gap** (diff panel on a day with missing contracts, or `--known-gap`) closes a day whose missing contracts the broker does not have. It is allowed only when the stored records prove it: every missing contract is in an instrument list saved for the day (giving the broker's symbol for it), `progress.sqlite` has a `DONE` / `NO_CANDLES` record for that day's run, and a contract that is still live was re-downloaded (`fno_redownload.py`) and came back empty again. The day keeps its Missing count and its check; like a review it leaves the banner, in its own grey "Known gap" line, until the counts change or the day gets a new folder. `--unreview` undoes it.
 - **Bhavcopy not published** (on a pending row, or `--no-bhav`) is for a past day whose last bhavcopy fetch was a 404, such as a special session the exchange never published. It applies in every Kite and Dhan store of that index. `--missing`, `--missing-all` and the buttons stop asking for the day, and it moves from the yellow banner to a grey "No bhavcopy (marked)" line. The day stays unchecked and publishing is unchanged. `--bhav-file` still checks it, and then the mark no longer applies.
 - Nothing is deleted and the checks themselves are never changed. The records live in `bhav_review.json` in each `<INDEX>_FnO_1min[_Dhan]` folder, and an undo adds a new record.
 

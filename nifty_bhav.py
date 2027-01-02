@@ -9,6 +9,7 @@ the file, or any later day (both keep an archive).
     python nifty_bhav.py ... --source dhan    (the Dhan files in <UNDERLYING>_FnO_1min_Dhan/)
     python nifty_bhav.py --missing-all [--keep-zero-volume | --no-keep-zero-volume]
     python nifty_bhav.py --review YYYY-MM-DD --underlying NIFTY|SENSEX --source kite|dhan [--note "..."]
+    python nifty_bhav.py --known-gap YYYY-MM-DD --underlying NIFTY|SENSEX --source kite|dhan [--note "..."]
     python nifty_bhav.py --unreview YYYY-MM-DD --underlying NIFTY|SENSEX --source kite|dhan
     python nifty_bhav.py --no-bhav YYYY-MM-DD --underlying NIFTY|SENSEX [--note "..."]   (and --undo-no-bhav)
     python nifty_bhav.py --reviewed-list
@@ -22,7 +23,9 @@ every contract as CSV) into <day>/bhavcopy/exports/, --export-days the all-days 
 --missing-all runs --missing for NIFTY kite, NIFTY dhan, SENSEX kite, SENSEX dhan (in that order, on the default
 folders; one failing set does not stop the others), prints one table and exits with the worst code (1 over 4 over 0).
 --review / --unreview record that a checked day's differences were looked at (refused with missing contracts): the
-day leaves the red / amber banner while a re-check gives the same counts. --no-bhav marks a past pending day whose
+day leaves the red / amber banner while a re-check gives the same counts. --known-gap marks a day's missing
+contracts as a known gap when the stored records prove the broker answered "no candles" for every one of them (and
+each still-live contract was asked again); undo with --unreview. --no-bhav marks a past pending day whose
 last bhavcopy fetch was a 404 "bhavcopy not published" in every Kite / Dhan store of the underlying: --missing and
 the dashboard stop asking for it; the day stays unchecked. --reviewed-list prints every record (reads only).
 These exit 0 when done, 1 when refused. See docs/dev/fno_check_all_and_reviewed.md."""
@@ -58,11 +61,13 @@ def main(argv=None):
     which.add_argument("--missing-all", action="store_true",
                        help="--missing for NIFTY kite, NIFTY dhan, SENSEX kite, SENSEX dhan, with one summary table")
     which.add_argument("--review", metavar="DATE", help="mark a checked day's differences reviewed")
-    which.add_argument("--unreview", metavar="DATE", help="undo a review")
+    which.add_argument("--known-gap", metavar="DATE",
+                       help="mark a checked day's missing contracts as a known gap (the broker has no candles for them)")
+    which.add_argument("--unreview", metavar="DATE", help="undo a review (or a known gap)")
     which.add_argument("--no-bhav", metavar="DATE", help='mark a past pending day whose bhavcopy fetch was a 404 "not published"')
     which.add_argument("--undo-no-bhav", metavar="DATE", help="undo --no-bhav")
     which.add_argument("--reviewed-list", action="store_true", help="print every review and no-bhav record")
-    p.add_argument("--note", help="with --review / --unreview / --no-bhav / --undo-no-bhav: a note kept with the record")
+    p.add_argument("--note", help="with --review / --known-gap / --unreview / --no-bhav / --undo-no-bhav: a note kept with the record")
     p.add_argument("--csv", action="store_true", help="with --export: every contract as CSV instead of Excel")
     p.add_argument("--folder", help="save folder, default the dashboard's (KITE_DATA_DIR) or ./data")
     p.add_argument("--bhav-file", help="a bhavcopy zip or CSV downloaded by hand (needs a date)")
@@ -74,11 +79,11 @@ def main(argv=None):
                    help="without --folder: check the with_zero_volume (on) or without_zero_volume (off) store "
                         "(default from .env KEEP_ZERO_VOLUME / config.py)")
     args = p.parse_args(argv)
-    marks = args.review or args.unreview or args.no_bhav or args.undo_no_bhav
+    marks = args.review or args.known_gap or args.unreview or args.no_bhav or args.undo_no_bhav
     if args.bhav_file and not args.date:
         p.error("--bhav-file needs a date, not --missing or an export")
     if args.note is not None and not marks:
-        p.error("--note goes with --review, --unreview, --no-bhav or --undo-no-bhav")
+        p.error("--note goes with --review, --known-gap, --unreview, --no-bhav or --undo-no-bhav")
     every = [f for f, on in (("--missing-all", args.missing_all), ("--reviewed-list", args.reviewed_list),
                              ("--no-bhav", args.no_bhav), ("--undo-no-bhav", args.undo_no_bhav)) if on]
     if every:
@@ -90,8 +95,8 @@ def main(argv=None):
             p.error(f"{every[0]} covers NIFTY and SENSEX; leave out --underlying")
         if (args.no_bhav or args.undo_no_bhav) and not args.underlying:
             p.error(f"{every[0]} needs --underlying NIFTY|SENSEX")
-    if (args.review or args.unreview) and not (args.underlying and args.source):
-        p.error("--review / --unreview need --underlying NIFTY|SENSEX and --source kite|dhan")
+    if (args.review or args.known_gap or args.unreview) and not (args.underlying and args.source):
+        p.error("--review / --known-gap / --unreview need --underlying NIFTY|SENSEX and --source kite|dhan")
     args.underlying, args.source = args.underlying or "NIFTY", args.source or "kite"
     if args.missing_all:
         return missing_all(args)
@@ -163,8 +168,9 @@ def missing_all(args):
 
 
 def mark(p, args):
-    """--review / --unreview (one store, its lock) and --no-bhav / --undo-no-bhav (every store of the underlying)."""
-    raw = args.review or args.unreview or args.no_bhav or args.undo_no_bhav
+    """--review / --known-gap / --unreview (one store, its lock) and --no-bhav / --undo-no-bhav (every store of
+    the underlying)."""
+    raw = args.review or args.known_gap or args.unreview or args.no_bhav or args.undo_no_bhav
     try:
         day = date.fromisoformat(raw)
     except ValueError:
@@ -185,8 +191,12 @@ def mark(p, args):
         print(f"Not run: {e}", file=sys.stderr)
         return 1
     try:
-        do = bhav_review.unreview if args.unreview else bhav_review.review
-        message, err = do(folder, args.underlying, args.source, day, note)
+        if args.unreview:
+            message, err = bhav_review.unreview(folder, args.underlying, args.source, day, note)
+        elif args.known_gap:
+            message, err = bhav_review.review(folder, args.underlying, args.source, day, note, known_gap=True)
+        else:
+            message, err = bhav_review.review(folder, args.underlying, args.source, day, note)
     except (DayFolderError, OSError) as e:
         message, err = "", f"Not run: {e}"
     finally:
@@ -211,6 +221,7 @@ def reviewed_list():
         return 0
     for r in recs:
         print(f"{r['date']}  {r['underlying']:<6} {r['source']:<4} {r['kind']:<12} {r['state']:<10} {r['at']}  {r['root']}"
+              + (f"  known gap: {', '.join(r['known_gap'])}" if r["known_gap"] else "")
               + (f"  note: {r['note']}" if r["note"] else ""))
     return 0
 

@@ -966,7 +966,9 @@
                       ${busy === "nb" + d.date ? html`<span className="spinner"></span>` : "Bhavcopy not published"}</button>`}`
             : html`<span className=${"pill " + sev(d)} title=${sev(d) === "minor" ? brand("No missing contracts or volume differences; only known Kite limitations (zero-volume, extra files, OI, price)") : ""}>
                 ${sev(d) === "minor" ? "CHECK (minor)" : BHAV_LABEL[d.status]}</span>${mk(d.date).review === "active"
-                ? html`<span className="pill grey" title=${mk(d.date).review_note || "Differences reviewed; hidden from the banner while the counts stay the same"}>reviewed</span>` : ""}`}</td>
+                ? ((mk(d.date).known_gap || []).length
+                  ? html`<span className="pill grey" title=${`Known gap: the broker has no candles for ${mk(d.date).known_gap.join(", ")}${mk(d.date).review_note ? ` — ${mk(d.date).review_note}` : ""}`}>known gap</span>`
+                  : html`<span className="pill grey" title=${mk(d.date).review_note || "Differences reviewed; hidden from the banner while the counts stay the same"}>reviewed</span>`) : ""}`}</td>
           <td>${liquid(d)}</td>
           <td className="num">${c(d, "bhav_traded")}</td><td className="num">${c(d, "kite_files")}</td><td className="num">${c(d, "missing")}</td>
           <td className="num">${c(d, "extra")}</td><td className="num">${c(d, "volume_diffs")}${(d.counts || {}).zero_volume ? html`<small style=${{ display: "block", color: "var(--dim)" }}>${n(d.counts.zero_volume)} zero-volume</small>` : ""}</td><td className="num">${c(d, "oi_diffs")}</td>
@@ -993,14 +995,22 @@
         </div>
         ${!diff.error && (() => {
           const m = mk(diff.date);
+          const gap = m.known_gap || [];
           if (!("review_why" in m)) return "";
           if (m.review === "active") return html`<div className="review-bar">
-            <span className="pill grey">reviewed</span><span>${m.review_note ? `Note: ${m.review_note}` : "Hidden from the banner while a re-check gives the same counts."}</span>
+            <span className="pill grey">${gap.length ? "known gap" : "reviewed"}</span><span>${gap.length
+              ? `The broker has no candles for ${gap.join(", ")}.${m.review_note ? ` Note: ${m.review_note}` : " Hidden from the banner while a re-check gives the same counts."}`
+              : (m.review_note ? `Note: ${m.review_note}` : "Hidden from the banner while a re-check gives the same counts.")}</span>
             <button type="button" className="btn btn-ghost btn-sm" disabled=${!!busy} onClick=${() => change("rv", U.bhavReview, { date: diff.date, action: "unreview" })}>
               ${busy === "rv" ? html`<span className="spinner"></span>` : "Unreview"}</button></div>`;
+          const missing = ((((days.find(d => d.date === diff.date) || {}).counts) || {}).missing) || 0;
           return html`<div className="review-bar">
             ${m.review === "void" && html`<span>An earlier review no longer applies: the counts changed.</span>`}
-            ${m.review_why ? html`<span>Can't mark reviewed: ${brand(m.review_why)}.</span>`
+            ${m.review_why ? html`<span>Can't mark reviewed: ${brand(m.review_why)}.</span>
+              ${missing > 0 && html`<input type="text" placeholder="Note (optional)" aria-label="Known gap note" value=${note} onInput=${e => setNote(e.target.value)} />
+                <button type="button" className="btn btn-ghost btn-sm" disabled=${!!busy} title="Only possible when the broker returned no candles for every missing contract; the day keeps its Missing count"
+                        onClick=${() => change("rv", U.bhavReview, { date: diff.date, action: "known_gap", note })}>
+                  ${busy === "rv" ? html`<span className="spinner"></span>` : "Mark known gap"}</button>`}`
               : html`<input type="text" placeholder="Note (optional)" aria-label="Review note" value=${note} onInput=${e => setNote(e.target.value)} />
                 <button type="button" className="btn btn-ghost btn-sm" disabled=${!!busy} title="Hide this day from the banner; it shows again if a re-check gives other counts"
                         onClick=${() => change("rv", U.bhavReview, { date: diff.date, action: "review", note })}>
@@ -1027,7 +1037,7 @@
       </div>`; })()}
       <p className="hint">Each download checks its day once the bhavcopy is published; check pending days here, or with${" "}
         <code>python nifty_bhav.py YYYY-MM-DD${bhavCli}</code> / <code>--missing${bhavCli}</code> / <code>--missing-all</code>.
-        Reviews and "bhavcopy not published" marks: <code>--review</code>, <code>--no-bhav</code>, <code>--reviewed-list</code>.</p>
+        Reviews and "bhavcopy not published" marks: <code>--review</code>, <code>--known-gap</code>, <code>--no-bhav</code>, <code>--reviewed-list</code>.</p>
     </section>`;
   }
 
@@ -1330,6 +1340,9 @@
     const hour = new Date().getHours();
     const hello = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
     const first = (boot.user.user_name || "").split(" ")[0];
+    // known-gap days get their own grey line, not the "Reviewed" one (backfill/bhav_review.py marks.days)
+    const knownGapDays = Object.keys(marks.days || {}).filter(d => (marks.days[d] || {}).review === "active" && ((marks.days[d] || {}).known_gap || []).length);
+    const reviewedDays = marks.reviewed.filter(d => !((marks.days[d] || {}).known_gap || []).length);
 
     return html`<div className="shell">
       ${DHAN ? html`<nav className="nav">
@@ -1356,8 +1369,10 @@
         <span>${bhav.banners.pending_old.length} ${bhav.banners.pending_old.length === 1 ? "day" : "days"} not checked against the bhavcopy.</span>
         <button type="button" className="btn btn-ghost" disabled=${checkingAll || jobRunning} onClick=${checkAll}>
           ${checkingAll ? html`<span className="spinner"></span> Checking` : "Check all pending"}</button></div>`}
-      ${marks.reviewed.length > 0 && html`<div className="banner quiet">
-        <span>Reviewed (differences looked at, hidden while the counts stay the same): ${marks.reviewed.map(d => short(parse(d))).join(", ")}.</span></div>`}
+      ${reviewedDays.length > 0 && html`<div className="banner quiet">
+        <span>Reviewed (differences looked at, hidden while the counts stay the same): ${reviewedDays.map(d => short(parse(d))).join(", ")}.</span></div>`}
+      ${knownGapDays.length > 0 && html`<div className="banner quiet">
+        <span>Known gap (the broker has no candles for the missing contracts): ${knownGapDays.map(d => short(parse(d))).join(", ")}.</span></div>`}
       ${marks.no_bhav.length > 0 && html`<div className="banner quiet">
         <span>No bhavcopy (marked; not checked): ${marks.no_bhav.map(d => short(parse(d))).join(", ")}.</span></div>`}
       <div className="check-four">

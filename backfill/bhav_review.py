@@ -8,11 +8,17 @@ appended: an undo is a new event, the history stays. Nothing here changes a chec
 bhav_check.json, summary.csv, publish and best_source stay as they are. A review only hides a day from the red /
 amber banner while its counts are the ones reviewed; a "not published" mark only keeps a pending day out of
 --missing and the yellow banner while it is still unchecked. Both apply only to the day folder they were made on
-(a re-download or import gives the day a new folder name)."""
+(a re-download or import gives the day a new folder name).
+A "known gap" is a review of a day with missing contracts, allowed only when the stored records prove that the
+broker answered "no candles" for every missing contract (known_gap_refusal)."""
+import csv
 import json
 import os
 import re
+import sqlite3
 import tempfile
+from datetime import date, datetime
+from urllib.request import pathname2url
 
 import config
 
@@ -168,8 +174,8 @@ def no_bhav_why(d, today, events, lines):
 
 def marks(data_root, underlying, source, today):
     """The dashboard's view of the root's records: {"reviewed": dates hidden from the red / amber banner,
-    "no_bhav": marked pending days, "days": {date: {review, review_note, no_bhav, no_bhav_note, no_bhav_why}}}.
-    Reads only."""
+    "no_bhav": marked pending days, "days": {date: {review, review_note, known_gap (the last review event's
+    contract names, when it has them), no_bhav, no_bhav_note, no_bhav_why}}}. Reads only."""
     days = bhav.list_days(data_root, underlying, source)
     events = load_events(data_root, underlying, source)
     lines = fetch_lines(fno.fno_root(data_root, underlying, source))
@@ -179,7 +185,10 @@ def marks(data_root, underlying, source, today):
         r, nb = review_state(events, d), no_bhav_state(events, d)
         info = {"review": r, "no_bhav": nb}
         if r:
-            info["review_note"] = last_event(events, d["date"], REVIEW_KINDS).get("note", "")
+            e = last_event(events, d["date"], REVIEW_KINDS)
+            info["review_note"] = e.get("note", "")
+            if e.get("known_gap"):
+                info["known_gap"] = e["known_gap"]
         if nb:
             info["no_bhav_note"] = last_event(events, d["date"], NO_BHAV_KINDS).get("note", "")
         if d["status"] == "pending":
@@ -207,26 +216,155 @@ def review_refusal(d, source="kite"):
     missing = int(d.get("counts", {}).get("missing", 0) or 0)
     if missing:
         return (f"{missing} {'contract is' if missing == 1 else 'contracts are'} missing in {fno.BROKER[source]}'s files: "
-                "re-download them while the contract is still live (B10); a review can't hide missing contracts")
+                "re-download them while the contract is still live (B10), or mark it as a known gap when the broker "
+                "returned no candles for every one of them; a plain review can't hide missing contracts")
     return ""
+
+
+def _saved_symbols(day_dir, underlying, run_date, names):
+    """{contract name: [broker trading symbols]} from every saved instrument list of the day (each list read
+    once). A row counts when it fits as select_contracts / redownload_contract take it: name column is the
+    underlying, a known type, expiry on or after run_date, and contract_name() is one of names."""
+    wanted = set(names)
+    out = {n: [] for n in names}
+    for dump in fno.saved_lists(day_dir):
+        with open(dump, newline="", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                if r.get("name") != underlying or r.get("instrument_type") not in fno.TYPES or not r.get("expiry"):
+                    continue
+                try:
+                    if fno.as_date(r["expiry"]) < run_date:
+                        continue
+                    cname = fno.contract_name(r["instrument_type"], r["expiry"], r.get("strike"), underlying)
+                except (ValueError, TypeError):
+                    continue
+                sym = r.get("tradingsymbol")
+                if cname in wanted and sym and sym not in out[cname]:
+                    out[cname].append(sym)
+    return out
+
+
+def _chunk_rows(data_root, run, symbols):
+    """(symbol, status, reason, updated) rows of progress.sqlite's chunks for run and one of symbols.
+    [] when the file, the table or the rows are missing or unreadable; opened read only (nothing created)."""
+    path = os.path.join(data_root, "progress.sqlite")
+    if not symbols or not os.path.isfile(path):
+        return []
+    try:
+        con = sqlite3.connect(f"file:{pathname2url(path)}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return []
+    try:
+        marks = ", ".join("?" * len(symbols))
+        return con.execute(f"SELECT symbol, status, reason, updated FROM chunks WHERE run = ? AND symbol IN ({marks})",
+                           [run, *symbols]).fetchall()
+    except sqlite3.Error:
+        return []
+    finally:
+        con.close()
+
+
+def _redownload_starts(day_dir, name, day):
+    """The start times (naive datetime, IST) of the run.log lines '=== Re-download of <name> for <day> ('
+    with the whole name matched; [] without the file or a line."""
+    path = os.path.join(day_dir, "run.log")
+    if not os.path.isfile(path):
+        return []
+    pattern = re.compile(r"=== Re-download of " + re.escape(name) + r" for " + re.escape(day)
+                         + r" \([^\n]*?started (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) IST")
+    out = []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = pattern.search(line)
+            if m:
+                try:
+                    out.append(datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S"))
+                except ValueError:
+                    pass
+    return out
+
+
+def _updated_values(rows):
+    """The rows' updated values as naive datetimes (the parseable ones)."""
+    out = []
+    for r in rows:
+        try:
+            u = datetime.fromisoformat(str(r[3]))
+        except (TypeError, ValueError):
+            continue
+        out.append(u.replace(tzinfo=None) if u.tzinfo else u)
+    return out
+
+
+def known_gap_refusal(data_root, underlying, source, d):
+    """(names, "") when the checked day d may be marked as a known gap: every MISSING_IN_KITE contract is in the
+    day's saved instrument lists, progress.sqlite has only DONE / NO_CANDLES rows for it under this day's run,
+    and a contract still live (expiry today or later) was re-downloaded and came back empty again: a run.log
+    re-download line that started no later than its row's updated time. Else ([], why); the first contract that
+    fails decides. Reads only; creates nothing."""
+    if d is None or "status" not in d:
+        return [], "not saved in this folder"
+    if d["status"] != "diffs":
+        why = review_refusal(d, source)
+        if why:
+            return [], why
+    missing = int(d.get("counts", {}).get("missing", 0) or 0)
+    if not missing:
+        return [], "no contract is missing; use Mark reviewed"
+    root = fno.fno_root(data_root, underlying, source)
+    day_dir = os.path.join(root, d["folder"])
+    names = fno.missing_in_kite(day_dir)
+    if names is None or len(names) != missing:
+        return [], "the saved check does not match the day's missing contracts; check the day again first"
+    day = date.fromisoformat(d["date"])
+    symbols = _saved_symbols(day_dir, underlying, day, names)
+    run = fno.run_key(underlying, day, source)
+    today = fno.today_ist()
+    for name in names:
+        syms = symbols.get(name) or []
+        rows = _chunk_rows(data_root, run, syms)
+        if not syms or not rows:
+            return [], f"{name}: there is no record that it was asked"
+        bad = next((r for r in rows if r[1] != "DONE" or r[2] != "NO_CANDLES"), None)
+        if bad:
+            return [], (f"{name}: the broker's record for {bad[0]} is {bad[1]} / {bad[2] or 'no reason'}, not DONE / "
+                        "NO_CANDLES (ZERO_VOLUME means the broker did send candles)")
+        parsed = bhav.parse_name(name, underlying)
+        if parsed is None:
+            return [], f"{name}: cannot read its expiry from the contract name; check the day again first"
+        if parsed[0] >= today:
+            starts, updated = _redownload_starts(day_dir, name, d["date"]), _updated_values(rows)
+            if not any(t <= u for t in starts for u in updated):
+                return [], f"{name}: it is still live: re-download it first"
+    return list(names), ""
 
 
 def find_day(data_root, underlying, source, day):
     return next((d for d in bhav.list_days(data_root, underlying, source) if d["date"] == day.isoformat()), None)
 
 
-def review(data_root, underlying, source, day, note=""):
-    """Record a review of a checked day (red or amber, Missing 0). Returns (message, error). The caller holds the lock."""
+def review(data_root, underlying, source, day, note="", known_gap=False):
+    """Record a review of a checked day (red or amber, Missing 0), or (known_gap=True) a known gap of a checked
+    day whose missing contracts the broker answered "no candles" for (known_gap_refusal). Returns
+    (message, error). The caller holds the lock."""
     d = find_day(data_root, underlying, source, day)
-    why = review_refusal(d, source)
+    if known_gap:
+        names, why = known_gap_refusal(data_root, underlying, source, d)
+    else:
+        why = review_refusal(d, source)
     if why:
         return "", f"{underlying} {fno.BROKER[source]} {day}: not reviewed: {why}."
     events = load_events(data_root, underlying, source)
     if review_state(events, d) == "active":
         return "", f"{underlying} {fno.BROKER[source]} {day}: already reviewed with these counts."
-    append_event(data_root, underlying, source, {
-        "kind": "review", "date": d["date"], "folder": d["folder"], "at": now_text(), "note": note,
-        "severity": d["severity"], "checked_at": d.get("checked_at", ""), "fingerprint": d["counts"]})
+    event = {"kind": "review", "date": d["date"], "folder": d["folder"], "at": now_text(), "note": note,
+             "severity": d["severity"], "checked_at": d.get("checked_at", ""), "fingerprint": d["counts"]}
+    if known_gap:
+        event["known_gap"] = names
+    append_event(data_root, underlying, source, event)
+    if known_gap:
+        return (f"{underlying} {fno.BROKER[source]} {day}: marked as a known gap ({', '.join(names)}). It leaves "
+                f"the banner while a re-check gives the same counts. Undo with --unreview."), ""
     return (f"{underlying} {fno.BROKER[source]} {day}: reviewed. It leaves the banner while a re-check gives the "
             f"same counts. Undo with --unreview."), ""
 
@@ -382,9 +520,10 @@ def table(rows):
 # --- listing ------------------------------------------------------------------------------------
 
 def records(roots_by_underlying):
-    """Every event of every root: [{underlying, source, root, kind, date, at, note, state}], each root's events
-    oldest first. state: the current state on the latest event of a date (active / void / superseded / undone),
-    "replaced" on the earlier ones. roots_by_underlying: {underlying: [(source, folder)]}. Reads only."""
+    """Every event of every root: [{underlying, source, root, kind, date, at, note, state, known_gap}], each
+    root's events oldest first. state: the current state on the latest event of a date (active / void /
+    superseded / undone), "replaced" on the earlier ones; known_gap: the review event's contract names, else [].
+    roots_by_underlying: {underlying: [(source, folder)]}. Reads only."""
     out = []
     for underlying, roots in roots_by_underlying.items():
         for source, folder in roots:
@@ -403,5 +542,5 @@ def records(roots_by_underlying):
                     state = no_bhav_state(events, d) or "superseded"
                 out.append({"underlying": underlying, "source": source, "root": fno.fno_root(folder, underlying, source),
                             "kind": e["kind"], "date": e["date"], "at": e.get("at", ""), "note": e.get("note", ""),
-                            "state": state})
+                            "state": state, "known_gap": e.get("known_gap") or []})
     return out
