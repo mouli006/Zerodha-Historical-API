@@ -71,6 +71,8 @@ Added 28 Dec (#295): 27 equity LOST rows, 304 stock-days: 21 old days (P216: 15 
 2,505 shares), COMPINFO 2026-11-19 (P215), HINDWAREAP 2026-12-10 (P266), MITTAL 2026-12-14 (P307), and ESSARPORTS, KSE,
 BODHTREE (P242, 280 days: ICICI was asked on 5 days of each and was empty; such a stock stores nothing, so the audit would
 wait for ICICI for ever). A LOST row only names a day that has no minutes; it never hides a day that has them.
+Added 2 Jan 2027 (#306): NAGAFERT 2026-12-14 (P65) and HITECHCORP 2026-12-21 (P305): missing in Kite and Dhan, also after
+the weekend update of 2 Jan 2027.
 
 ## Output (`<folder>\analysis\audit_<IST date>[_b, _c ...]\`, each file atomic)
 | file | content |

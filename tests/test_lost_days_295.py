@@ -50,6 +50,13 @@ def test_asked_and_empty_stocks_do_not_wait_for_icici(manual, sid, first, last):
     assert reason(manual, "S000001", first, text)[0] == "WAITING_ICICI"
 
 
-def test_days_that_may_still_fill_stay_open(manual):
-    assert reason(manual, "S001694", date(2026, 12, 14))[0] == "UNEXPLAINED"          # NAGAFERT, P65
-    assert reason(manual, "S000233", date(2026, 12, 21))[0] == "UNEXPLAINED"          # HITECHCORP, P305
+@pytest.mark.parametrize("sid, symbol, day, problem", [
+    ("S001694", "NAGAFERT", date(2026, 12, 14), "P65"), ("S000233", "HITECHCORP", date(2026, 12, 21), "P305")])
+def test_the_two_days_that_kite_never_sent_are_lost_306(manual, sid, symbol, day, problem):
+    """#306: open until the weekend update of 2 Jan 2027, which did not bring them."""
+    got = reason(manual, sid, day, "NO_KITE_ROW+NOT_IN_ICICI_PLAN+NOT_IN_DHAN")
+    assert got[0] == "LOST" and got[1].startswith(problem) and audit.kind_of(got[0]) == "PERMANENT"
+    row = manual.df[(manual.df["security_id"] == sid) & (manual.df["reason"] == "LOST")]
+    assert len(row) == 1 and row.iloc[0]["symbol"] == symbol
+    for other in (day - timedelta(days=1), day + timedelta(days=1)):
+        assert reason(manual, sid, other)[0] == "UNEXPLAINED"
