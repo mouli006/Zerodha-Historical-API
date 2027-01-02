@@ -44,7 +44,7 @@ DAYS_COLUMNS = ["date", "expiry", "dte", "kite_available", "dhan_available", "ki
                 "kite_zero_volume", "dhan_zero_volume", "kite_trim", "dhan_trim", "kite_contracts", "dhan_contracts",
                 "kite_derived", "dhan_derived", "eod_available", "best_source", "best_reason", "published_at", "raw_missing"]
 EXPIRY_COLUMNS = ["expiry", "weekday", "kind"]
-CHECK_RANK = {"OK": 0, "minor": 1, "unchecked": 2, "major": 3}
+CHECK_RANK = {"OK": 0, "minor": 1, "major": 2, "unchecked": 3}   # never compared = last (P144, #299)
 MANIFEST = "publish_manifest.json"
 
 
@@ -114,7 +114,8 @@ def check_counts(check):
 
 
 def best_source(checks, prefer="kite", counts=None):
-    """(source, reason). checks: {source: label} of the available sources; OK > minor > unchecked > major.
+    """(source, reason). checks: {source: label} of the available sources; OK > minor > major > unchecked
+    (an unchecked copy can miss contracts that nobody has looked for, P144).
     Sources with the same label are compared on counts ({source: check_counts}) in TIE_COUNTS order;
     only when all are equal (or unknown) does prefer decide. ("", "") without a source."""
     if not checks:
@@ -123,7 +124,7 @@ def best_source(checks, prefer="kite", counts=None):
         (s, label), = checks.items()
         return s, f"only {s} ({label})"
     counts = counts or {}
-    rank = lambda s: CHECK_RANK.get(checks[s], 2)
+    rank = lambda s: CHECK_RANK.get(checks[s], CHECK_RANK["unchecked"])
     best = min(rank(s) for s in checks)
     tied = sorted((s for s in checks if rank(s) == best), key=lambda s: s != prefer)
     others = ", ".join(f"{s} {checks[s]}" for s in sorted(checks))
@@ -382,7 +383,7 @@ def publish_underlying(raw, out, underlying, date_from, date_to, prefer, force, 
     man["expiries_seen"] = sorted(seen_expiries)
     write_contracts(out_u, days, man["lots"])
     write_expiries(out_u, seen_expiries)
-    write_days(out_u, days, prefer)
+    unchecked = write_days(out_u, days, prefer)
     write_atomic(os.path.join(out_u, MANIFEST), lambda tmp: _json(tmp, man))
     for source, st in stats.items():
         if st.get("absent"):
@@ -396,6 +397,9 @@ def publish_underlying(raw, out, underlying, date_from, date_to, prefer, force, 
             + (f"; pruned {st['pruned']}" if st["pruned"] else ""))
         for line in st["failed"]:
             log(f"  FAILED {line}")
+    for day, source, reason in unchecked:
+        log(f"  WARNING {underlying} {day}: best_source {source} was never compared with the bhavcopy ({reason}). "
+            f"Check the day (python nifty_bhav.py --missing-all, also with --no-keep-zero-volume), then publish again.")
     return code
 
 
@@ -457,7 +461,8 @@ def fno_weekday(d):
 
 
 def write_days(out_u, days, prefer):
-    rows = []
+    """days.csv from the manifest's days. Returns [(day, source, reason)] of the days whose best_source is unchecked."""
+    rows, unchecked = [], []
     for day in sorted(days):
         v = days[day]
         avail = {s: v[s] for s in SOURCES if s in v}
@@ -465,6 +470,8 @@ def write_days(out_u, days, prefer):
         live = {s: e for s, e in avail.items() if not e.get("raw_missing")} or avail
         best, reason = best_source({s: e["check"] for s, e in live.items()}, prefer,
                                    {s: e.get("counts") or {} for s, e in live.items()})
+        if best and live[best]["check"] == "unchecked":
+            unchecked.append((day, best, reason))
         row = {"date": day, "expiry": expiry,
                "dte": (date.fromisoformat(expiry) - date.fromisoformat(day)).days if expiry else "",
                "eod_available": bool(v.get("eod_source")), "best_source": best, "best_reason": reason,
@@ -478,3 +485,4 @@ def write_days(out_u, days, prefer):
                         f"{s}_derived": bool(e.get("derived")) if e else ""})
         rows.append(row)
     write_rows_csv(os.path.join(out_u, "days.csv"), DAYS_COLUMNS, rows)
+    return unchecked

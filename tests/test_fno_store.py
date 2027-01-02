@@ -532,7 +532,7 @@ def test_publish_contracts_and_expiries(tmp_path):
 
 @pytest.mark.parametrize("kite,dhan,prefer,best", [
     ("ok", "ok", "kite", "kite"), ("ok", "ok", "dhan", "dhan"), ("major", "ok", "kite", "dhan"),
-    ("minor", "major", "kite", "kite"), (None, "minor", "kite", "dhan"), (None, "major", "kite", "kite"),
+    ("minor", "major", "kite", "kite"), (None, "minor", "kite", "dhan"), (None, "major", "kite", "dhan"), ("major", None, "dhan", "kite"),
     ("minor", None, "dhan", "kite"), ("absent", "major", "kite", "dhan"), (None, None, "dhan", "dhan"),
 ])
 def test_best_source(tmp_path, kite, dhan, prefer, best):
@@ -548,8 +548,32 @@ def test_best_source(tmp_path, kite, dhan, prefer, best):
 def test_best_source_rule():
     assert fno_publish.best_source({}) == ("", "")
     assert fno_publish.best_source({"kite": "unchecked", "dhan": "minor"}) == ("dhan", "dhan minor, kite unchecked")
-    assert fno_publish.best_source({"kite": "unchecked", "dhan": "major"}) == ("kite", "dhan major, kite unchecked")
+    assert fno_publish.best_source({"kite": "unchecked", "dhan": "major"}) == ("dhan", "dhan major, kite unchecked")
     assert fno_publish.best_source({"dhan": "major"}) == ("dhan", "only dhan (major)")
+
+
+@pytest.mark.parametrize("label", ["OK", "minor", "major"])
+@pytest.mark.parametrize("prefer", ["kite", "dhan"])
+def test_an_unchecked_copy_never_beats_a_checked_one_299(label, prefer):
+    """P144: NIFTY 2026-12-31 'without' chose Kite's unchecked copy (177 traded contracts missing) over Dhan's checked one."""
+    full = {"missing": 177, "volume": 9, "total": 99}
+    for bad, good in (("kite", "dhan"), ("dhan", "kite")):
+        assert fno_publish.best_source({bad: "unchecked", good: label}, prefer, {good: full})[0] == good
+        assert fno_publish.best_source({bad: "a label of later", good: label}, prefer, {good: full})[0] == good
+
+
+def test_publish_warns_when_an_unchecked_day_stays_chosen_299(tmp_path):
+    make_day(str(tmp_path / "kite"), D1, check=None)
+    make_day(str(tmp_path / "dhan"), D1, source="dhan", check="major")
+    make_day(str(tmp_path / "kite"), D2, check=None)
+    code, lines = pub(tmp_path)
+    warn = [x for x in lines if "WARNING" in x]
+    assert code == 0 and len(warn) == 1                      # D1 has Dhan's checked copy, D2 only an unchecked one
+    assert f"NIFTY {D2}: best_source kite was never compared" in warn[0] and "only kite (unchecked)" in warn[0]
+    assert days_csv(tmp_path)[D1]["best_source"] == "dhan" and days_csv(tmp_path)[D2]["best_source"] == "kite"
+    make_day(str(tmp_path / "dhan"), D2, source="dhan", check="ok")
+    code, lines = pub(tmp_path)
+    assert code == 0 and not [x for x in lines if "WARNING" in x] and days_csv(tmp_path)[D2]["best_source"] == "dhan"
 
 
 def counts(missing=0, red=0, **other):

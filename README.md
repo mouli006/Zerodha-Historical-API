@@ -490,7 +490,7 @@ Other files per index:
 - `contracts.parquet`: `contract, type, expiry, strike, lot, first_date, last_date, days_with_data`.
 - `expiries.csv`: `expiry, weekday, kind` (`monthly` = the last expiry of its month, else `weekly`).
 - `days.csv`: one row per trading day in either broker: `date, expiry, dte, kite_available, dhan_available, kite_check, dhan_check` (OK / minor / major / unchecked), `kite_zero_volume, dhan_zero_volume` (with / no), `kite_trim, dhan_trim` (ON / OFF / FALLBACK), `kite_contracts, dhan_contracts`, `kite_derived, dhan_derived` (True when the day folder was derived: it has `derived_from.txt`), `eod_available, best_source, best_reason, published_at, raw_missing`.
-  - **best_source** is the broker whose bhavcopy check is best: OK, then minor, then unchecked, then major. When both have the same label, the counts in each day's `bhav_check.json` decide, fewer is better: missing contracts, then volume differences over the limits, then all differences. Only when all three are equal (or the day is unchecked) is it `--prefer` (default kite).
+  - **best_source** is the broker whose bhavcopy check is best: OK, then minor, then major, then unchecked (a copy that was never compared comes last; `publish` prints a WARNING when it still has to choose one). When both have the same label, the counts in each day's `bhav_check.json` decide, fewer is better: missing contracts, then volume differences over the limits, then all differences. Only when all three are equal (or the day is unchecked) is it `--prefer` (default kite).
   - **best_reason** says why, e.g. `both major; dhan fewer volume diffs 32 vs 99`, `dhan major, kite minor`, `only kite (OK)` or `both OK, same counts; --prefer kite`.
 
 ### Reading it in a backtest
