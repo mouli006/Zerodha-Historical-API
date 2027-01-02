@@ -338,6 +338,17 @@ def test_cumulative_factors_over_two_events(tmp_path):
         adj.factor_on("S999999", DAYS[3], f)
 
 
+def test_split_written_splt_is_applied(tmp_path):
+    """P339: NSE wrote 14 splits of 2016-2017 as "Fv Splt Frm Rs 10 To Re 1"; they stayed unapplied (price_only)."""
+    rows = (trade("JSW", "INE000017011", r(0, 20), close=1644.55, volume=10)
+            + trade("JSW", "INE000017011", r(20, 40), close=163.05, prev=1644.55, opn=166.75, volume=100))
+    build(tmp_path, rows, ca=[("JSW", "Fv Splt Frm Rs 10 To Re 1", DAYS[20])])
+    e = events(tmp_path, "JSW")
+    assert list(zip(e["applied"], e["confirmed_by"], e["ex_date"])) == [("Y", "corp_action", str(DAYS[20]))]
+    assert factors(tmp_path) == [(str(DAYS[0]), str(DAYS[19]), 10.0), (str(DAYS[20]), str(DAYS[39]), 1.0)]
+    assert read(tmp_path, "review.csv").empty                       # no longer an open question
+
+
 def test_adjusted_history_is_continuous(tmp_path):
     two_events(tmp_path)
     h = adj.adjusted_history("S000001", folder=str(tmp_path))
@@ -358,6 +369,9 @@ def test_parse_purpose():
     assert p(SPLIT_10) == ([("split Rs 10 -> Rs 1", 10.0)], False)
     assert p("Face Value Split (Sub-Division) - From Re 1/- Per Share To Re 0.50/- Per Share")[0][0][1] == 2.0
     assert p("SUBDIVISION FROM RS.10 TO RS.2")[0] == [("split Rs 10 -> Rs 2", 5.0)]
+    assert p("Fv Splt Frm Rs 10 To Re 1") == ([("split Rs 10 -> Rs 1", 10.0)], False)       # JSWSTEEL 2017-01-04 (P339)
+    assert p("Fv Splt Frm Rs 10 To Rs 5") == ([("split Rs 10 -> Rs 5", 2.0)], False)
+    assert p("Fv Splt") == ([], True)                                  # named but not readable: review, never silent
     assert p("Annual General Meeting / Dividend - Rs 8 Per Share / Bonus 1:2")[0] == [("bonus 1:2", 1.5)]
     assert p("Dividend - Rs 10 Per Share") == ([], False)
     assert p("Interim Dividend - Rs 2.50 Per Share / Special Dividend") == ([], False)

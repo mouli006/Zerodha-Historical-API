@@ -155,11 +155,12 @@ def close_to(value, target, tol):
 
 BONUS_RE = re.compile(r"BONUS\D{0,30}?(\d+)\s*:\s*(\d+)", re.I)
 RS = r"(?:RS|RE|INR|RUPEES?)\.?\s*([\d.]+)"
-SPLIT_RE = re.compile(r"(?:SPLIT|SUB\s*-?\s*DIVISION).*?(?:FROM\s*)?" + RS + r".*?TO\s*" + RS, re.I)  # FROM optional
+SPLIT_RE = re.compile(r"(?:SPLI?T|SUB\s*-?\s*DIVISION).*?(?:FROM\s*)?" + RS + r".*?TO\s*" + RS, re.I)  # FROM optional;
+#                                                             SPLT: "Fv Splt Frm Rs 10 To Re 1", 14 rows of 2016-2017 (P339)
 CONSOLIDATION_RE = re.compile(r"CONSOLIDATION.*?FROM\s*" + RS + r".*?TO\s*" + RS, re.I)
 PART_SPLIT = re.compile(r"/(?!-)")
 NOT_EQUITY = re.compile(r"DEBENTURE|NCRPS|NCDS?|PREFERENCE|PREF", re.I)
-ACTION_WORDS = re.compile(r"BONUS|SPLIT|SUB\s*-?\s*DIVISION|CONSOLIDATION", re.I)
+ACTION_WORDS = re.compile(r"BONUS|SPLI?T|SUB\s*-?\s*DIVISION|CONSOLIDATION", re.I)
 DATE_FORMATS = ("%d-%b-%Y", "%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%d-%b-%y", "%d %b %Y")
 
 

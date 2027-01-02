@@ -57,7 +57,8 @@ volume): see `docs/dev/demergers.md`.
   required, ISIN and SERIES are optional. A missing column -> `CorpActionError`, exit 1. PURPOSE is parsed by
   `parse_purpose()`:
   - `BONUS a:b` -> (a+b)/b.
-  - `SPLIT` / `SUB-DIVISION ... FROM RS x ... TO RS y` -> x/y.
+  - `SPLIT` / `SUB-DIVISION ... FROM RS x ... TO RS y` -> x/y. NSE's short form `Fv Splt Frm Rs 10 To Re 1` counts too
+    (14 rows, 13 Jul 2016 to 7 Feb 2017, e.g. JSWSTEEL; not read before 2 Jan 2027, P339).
   - `CONSOLIDATION ... FROM RS x TO RS y` -> x/y.
   - Each part (separated by `/`, not `/-`) is parsed on its own. A split's FROM is optional ("Face Value Split
     Rs 10 To Rs 1").
