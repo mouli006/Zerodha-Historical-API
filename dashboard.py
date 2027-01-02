@@ -473,32 +473,52 @@ def fno_bhav_no_bhav():
 @bp.route("/fno/bhav-check-all", methods=["POST"])
 def fno_bhav_check_all():
     """nifty_bhav.py --missing-all from the dashboard: the pending days of NIFTY kite, NIFTY dhan, SENSEX kite, SENSEX
-    dhan in that order, on the default folders of the keep_zero store. All four locks are taken first: refused while a
-    download job runs or any of them is busy. Runs in the request, like Check all pending."""
+    dhan in that order, on the default folders of the keep_zero store; with both=1 every store of
+    bhav_review.default_stores (with, then without zero volume). All locks are taken before the first check: refused
+    while a download job runs or any of them is busy. Runs in the request, like Check all pending."""
     if "access_token" not in session and not dhan.status(load_env())["connected"]:
         return jsonify({"error": "Not logged in."}), 403
     if running_text():   # it checks the Kite and the Dhan stores (D204)
         return jsonify({"error": running_text()})
-    keep = read_flag("keep_zero")
-    sets, locks, rows = [], {}, []
+    both = read_flag("both")
+    env = load_env()
+    groups = bhav_review.default_stores(env) if both else [(None, bhav_review.default_sets(env, read_flag("keep_zero")))]
+    locks, rows = {}, []
     try:
-        for underlying, source, folder in bhav_review.default_sets(load_env(), keep):
-            folder, err = check_folder(folder)
-            if err:
-                rows.append({"underlying": underlying, "source": source, "folder": folder, "checked": 0,
-                             "still_pending": 0, "no_bhav_marked": 0, "failed": 1, "red": 0, "code": 1, "error": err})
+        planned = []   # (store, underlying, source, folder, error) in store / SETS order
+        for store, sets in groups:
+            for underlying, source, folder in sets:
+                folder, err = check_folder(folder)
+                if not err:
+                    try:
+                        locks[(store, underlying, source)] = fno.acquire_lock(
+                            folder, underlying, "dashboard check all", source)
+                    except fno.LockBusy as e:
+                        return jsonify({"error": f"Not run: {e}"})
+                planned.append((store, underlying, source, folder, err))
+                if err:
+                    row = {"underlying": underlying, "source": source, "folder": folder, "checked": 0,
+                           "still_pending": 0, "no_bhav_marked": 0, "failed": 1, "red": 0, "code": 1, "error": err}
+                    if both:
+                        row["store"] = store
+                    rows.append(row)
+        for store, sets in groups:
+            todo = [(u, s, f) for st, u, s, f, err in planned if st == store and not err]
+            if not todo:
                 continue
-            try:
-                locks[(underlying, source)] = fno.acquire_lock(folder, underlying, "dashboard check all", source)
-            except fno.LockBusy as e:
-                return jsonify({"error": f"Not run: {e}"})
-            sets.append((underlying, source, folder))
-        rows += bhav_review.check_all(sets, run=bhav.run_bhav, locks=locks, owner="dashboard check all")
+            # check_all keys its locks by (underlying, source): one call per store, the two stores have separate locks
+            store_locks = {(u, s): locks[(store, u, s)] for u, s, _ in todo}
+            got = bhav_review.check_all(todo, run=bhav.run_bhav, locks=store_locks, owner="dashboard check all")
+            if both:
+                for r in got:
+                    r["store"] = store
+            rows += got
     finally:
         for lock in locks.values():
             lock.release()
     order = {k: i for i, k in enumerate(bhav_review.SETS)}
-    rows.sort(key=lambda r: order[(r["underlying"], r["source"])])
+    stores = {"with": 0, "without": 1}
+    rows.sort(key=lambda r: (stores.get(r.get("store"), 0), order[(r["underlying"], r["source"])]))
     return jsonify({"rows": rows, "code": bhav_review.worst([r["code"] for r in rows])})
 
 

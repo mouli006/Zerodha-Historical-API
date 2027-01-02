@@ -21,7 +21,8 @@ every contract as CSV) into <day>/bhavcopy/exports/, --export-days the all-days 
 4 bhavcopy not available yet (404, or BSE's page instead of the file).
 
 --missing-all runs --missing for NIFTY kite, NIFTY dhan, SENSEX kite, SENSEX dhan (in that order, on the default
-folders; one failing set does not stop the others), prints one table and exits with the worst code (1 over 4 over 0).
+folders; one failing set does not stop the others) in both the with and the without zero-volume store (one store
+only with --keep-zero-volume / --no-keep-zero-volume), prints one table and exits with the worst code (1 over 4 over 0).
 --review / --unreview record that a checked day's differences were looked at (refused with missing contracts): the
 day leaves the red / amber banner while a re-check gives the same counts. --known-gap marks a day's missing
 contracts as a known gap when the stored records prove the broker answered "no candles" for every one of them (and
@@ -59,7 +60,9 @@ def main(argv=None):
     which.add_argument("--export", metavar="DATE", help="save a checked day's full report (Excel) into bhavcopy/exports/")
     which.add_argument("--export-days", action="store_true", help="save the all-days summary CSV")
     which.add_argument("--missing-all", action="store_true",
-                       help="--missing for NIFTY kite, NIFTY dhan, SENSEX kite, SENSEX dhan, with one summary table")
+                       help="--missing for NIFTY kite, NIFTY dhan, SENSEX kite, SENSEX dhan, with one summary table; "
+                            "both the with and without zero-volume stores, or one store with --keep-zero-volume / "
+                            "--no-keep-zero-volume")
     which.add_argument("--review", metavar="DATE", help="mark a checked day's differences reviewed")
     which.add_argument("--known-gap", metavar="DATE",
                        help="mark a checked day's missing contracts as a known gap (the broker has no candles for them)")
@@ -77,7 +80,8 @@ def main(argv=None):
                    help="whose saved files to check: kite (default) or dhan (<UNDERLYING>_FnO_1min_Dhan/)")
     p.add_argument("--keep-zero-volume", action=argparse.BooleanOptionalAction, default=None,
                    help="without --folder: check the with_zero_volume (on) or without_zero_volume (off) store "
-                        "(default from .env KEEP_ZERO_VOLUME / config.py)")
+                        "(default from .env KEEP_ZERO_VOLUME / config.py); --missing-all without this flag checks "
+                        "both stores")
     args = p.parse_args(argv)
     marks = args.review or args.known_gap or args.unreview or args.no_bhav or args.undo_no_bhav
     if args.bhav_file and not args.date:
@@ -150,17 +154,32 @@ def main(argv=None):
 
 
 def missing_all(args):
-    """--missing-all: the four sets in bhav_review.SETS order, one summary table, the worst exit code."""
+    """--missing-all: the four sets in bhav_review.SETS order, one summary table, the worst exit code. Without
+    --keep-zero-volume / --no-keep-zero-volume: every store of bhav_review.default_stores (with, then without)."""
+    env = load_env()
+    if args.keep_zero_volume is None:
+        groups = bhav_review.default_stores(env)
+    else:
+        groups = [("", bhav_review.default_sets(env, args.keep_zero_volume))]
     rows = []
-    for underlying, source, folder in bhav_review.default_sets(load_env(), args.keep_zero_volume):
-        folder, err = check_folder(folder)
-        print(f"== {underlying} {source}: {fno_root(folder, underlying, source)}")
-        if err:
-            print(f"Not run: {err}", file=sys.stderr)
-            rows.append({"underlying": underlying, "source": source, "folder": folder, "checked": 0, "still_pending": 0,
-                         "no_bhav_marked": 0, "failed": 1, "red": 0, "code": 1, "error": err})
-            continue
-        rows += bhav_review.check_all([(underlying, source, folder)], run=run_bhav)
+    for store, sets in groups:
+        label = f" ({store} zero volume)" if store else ""
+        for underlying, source, folder in sets:
+            folder, err = check_folder(folder)
+            print(f"== {underlying} {source}{label}: {fno_root(folder, underlying, source)}")
+            if err:
+                print(f"Not run: {err}", file=sys.stderr)
+                row = {"underlying": underlying, "source": source, "folder": folder, "checked": 0,
+                       "still_pending": 0, "no_bhav_marked": 0, "failed": 1, "red": 0, "code": 1, "error": err}
+                if store:
+                    row["store"] = store
+                rows.append(row)
+                continue
+            got = bhav_review.check_all([(underlying, source, folder)], run=run_bhav)
+            if store:
+                for row in got:
+                    row["store"] = store
+            rows += got
     print()
     for line in bhav_review.table(rows):
         print(line)

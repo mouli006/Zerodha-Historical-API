@@ -1321,13 +1321,17 @@
       await loadBhav(); poll();
       setCheckingAll(false);
     };
-    // nifty_bhav.py --missing-all: NIFTY / SENSEX x Kite / Dhan on the default folders of this keep-zero store
+    // nifty_bhav.py --missing-all: NIFTY / SENSEX x Kite / Dhan on the default folders of both stores (with and
+    // without zero-volume contracts). Toasts every with-store row, and a without-store row only when it has an error
+    // or a non-zero checked / still pending / marked / failed count.
     const checkFour = async () => {
       setCheckingFour(true);
       try {
-        const j = await (await fetch(U.bhavCheckAll, { method: "POST", body: new URLSearchParams({ keep_zero: keepZero ? "1" : "0" }) })).json();
+        const j = await (await fetch(U.bhavCheckAll, { method: "POST", body: new URLSearchParams({ both: "1" }) })).json();
         if (j.error) toast(j.error, "err");
-        else j.rows.forEach(r => toast(`${r.underlying} ${r.source === "dhan" ? "Dhan" : "Kite"}: ${r.error ? `not run (${r.error})` :
+        else j.rows.filter(r => r.store !== "without" || r.error || r.checked > 0 || r.still_pending > 0 ||
+          r.no_bhav_marked > 0 || r.failed > 0).forEach(r => toast(
+          `${r.underlying} ${r.source === "dhan" ? "Dhan" : "Kite"}${r.store === "without" ? " (without zero volume)" : ""}: ${r.error ? `not run (${r.error})` :
           `${r.checked} checked, ${r.still_pending} still pending, ${r.no_bhav_marked} marked no bhavcopy, ${r.failed} failed, ${r.red} red`}`,
           r.code === 0 ? "ok" : r.code === 4 ? "info" : "err"));
       } catch (e) { toast("Couldn't reach the app. Check that python app.py is running.", "err"); }
@@ -1377,7 +1381,7 @@
         <span>No bhavcopy (marked; not checked): ${marks.no_bhav.map(d => short(parse(d))).join(", ")}.</span></div>`}
       <div className="check-four">
         <button type="button" className="btn btn-ghost" disabled=${checkingFour || checkingAll || jobRunning} onClick=${checkFour}
-                title="Check the pending days of NIFTY and SENSEX, Kite and Dhan (default folders), one after another">
+                title="Check the pending days of NIFTY and SENSEX, Kite and Dhan (default folders), both stores (with and without zero-volume contracts), one after another">
           ${checkingFour ? html`<span className="spinner"></span> Checking all four` : "Check all pending (all four)"}</button></div>
       <div className="grid">
         <div>

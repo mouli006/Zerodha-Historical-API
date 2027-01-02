@@ -29,17 +29,19 @@ Why: Kite has accepted VOLUME_DIFFs almost every day (P5), so the red banner sho
 
 ## Check all four
 - `nifty_bhav.py --missing-all [--keep-zero-volume | --no-keep-zero-volume]`:
-  - it runs `bhav_review.SETS` in this fixed order: NIFTY kite, NIFTY dhan, SENSEX kite, SENSEX dhan, on `config.default_fno_folder(source, keep_zero)` (`default_sets`);
+  - without either flag it checks every store of `default_stores(env)`: the with-zero-volume store, then the without-zero-volume store, each running `bhav_review.SETS` in this fixed order: NIFTY kite, NIFTY dhan, SENSEX kite, SENSEX dhan, on `config.default_fno_folder(source, keep_zero)` (`default_sets`). A set whose without folder is the same folder as its with set (`config.same_path`, a broker without separate stores) is left out; an empty "without" entry is not returned;
+  - with `--keep-zero-volume` or `--no-keep-zero-volume` it checks that one store only, as before;
   - per set it uses `check_set`: `pending_days` (marked days left out), the set's lock, `run_bhav` per day;
-  - a failing set (bad folder from `check_folder`, `LockBusy`, `DayFolderError`) is `failed` with code 1, and the next set still runs;
-  - it prints `table(rows)`: Underlying, Source, Checked, Still pending (404 this run), No-bhav marked, Failed (days or the set), Red days (checked this run, `day_severity` major);
+  - a failing set (bad folder from `check_folder`, `LockBusy`, `DayFolderError`) is `failed` with code 1, and the next set still runs, in either store;
+  - it prints one heading line per set (`== NIFTY kite (without zero volume): <root>` / `(with zero volume)`; with a flag `== NIFTY kite: <root>`) and one `table(rows)`: Underlying, Source, Store (only when the rows carry a `store` key), Checked, Still pending (404 this run), No-bhav marked, Failed (days or the set), Red days (checked this run, `day_severity` major). Every row of the two-store run has `store` ("with" or "without");
   - the exit code is `worst(codes)`: 1 (differences, errors, not run) over 4 (not available) over 0. That is the same meaning as `--missing`, and a marked day no longer gives a 4;
   - it refuses `--folder`, `--source`, `--underlying` and `--bhav-file` (`--underlying` / `--source` now default to None and resolve to NIFTY / kite for the other modes).
-- `POST /fno/bhav-check-all` (`keep_zero=1|0`):
+- `POST /fno/bhav-check-all` (`keep_zero=1|0`; `both=1`):
   - needs a Kite session or a connected Dhan, and is refused while a download job runs;
-  - it takes **all four locks first** and refuses (releasing them) if any is busy;
-  - then it runs `check_all` with those locks (synchronous, like Check all pending) and returns `{rows, code}`.
-  - UI: "Check all pending (all four)" above the grid on both pages. It toasts one line per set and reloads the list. The per-card button stays.
+  - without `both=1` it checks one store as before (`keep_zero` chooses it);
+  - with `both=1` it checks every entry of `default_stores(load_env())`; it takes **all locks of all stores first** and refuses (releasing them) if any is busy, before the first check; all locks are released in `finally`, also after an error; `check_all` is called once per store (the two stores have the same `(underlying, source)`, so their locks use separate keys);
+  - then it runs `check_all` with those locks (synchronous, like Check all pending) and returns `{rows, code}`; with `both=1` each row has `store` and rows are ordered with-store first, then without-store, each in SETS order, also for rows refused by `check_folder`;
+  - UI: "Check all pending (all four)" above the grid on both pages. It sends `both=1` and toasts one line per with-store row; a without-store row gets a line only when it has an error or a non-zero checked, still pending, marked or failed count, and the line names the store (`NIFTY Kite (without zero volume): ...`). It reloads the list. The per-card button stays.
 
 ## Mark reviewed
 - `review(data_root, underlying, source, day, note)` / `unreview(...)` return `(message, error)`; the caller holds the lock.
@@ -108,3 +110,5 @@ A day whose missing contracts the broker does not have (it returned no candles f
 - the routes (review, marks, no-bhav, `missing=1`, check-all with a busy lock, a running job and all locks released) and the page;
 - publish identical with and without records (raw-file mtimes in the manifest aside);
 - clear + restore keeping the sidecar byte for byte, outside the manifest.
+
+`tests/test_check_all_stores_307.py`: both stores in `default_stores` (8 sets, 4 without separate stores, 6 with only Kite split); `--missing-all` default checks both stores in order and prints the Store column, each flag checks one store without it, a busy lock in the with store does not stop the without store; the route with `both=1` takes every lock first, orders the rows, sets the worst code and releases every lock (also after an error or a busy without-store lock); without `both` the route checks one store with no `store` key; the page sends `both=1` and names both stores in the title.

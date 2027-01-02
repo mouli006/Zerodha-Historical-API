@@ -450,6 +450,20 @@ def default_sets(env, keep_zero=None):
     return [(u, s, config.default_fno_folder(s, keep_zero, env)) for u, s in SETS]
 
 
+def default_stores(env):
+    """[("with" | "without", [(underlying, source, folder)])]: the with-zero-volume sets, then the without-zero-volume
+    sets (each in SETS order). A set whose without folder is the same folder as its with set (a broker without
+    separate stores) is left out; an empty "without" entry is not returned."""
+    with_sets = default_sets(env, True)
+    with_folder = {(u, s): folder for u, s, folder in with_sets}
+    without_sets = [(u, s, folder) for u, s, folder in default_sets(env, False)
+                    if not config.same_path(folder, with_folder.get((u, s)))]
+    out = [("with", with_sets)]
+    if without_sets:
+        out.append(("without", without_sets))
+    return out
+
+
 def check_set(folder, underlying, source, run=None, lock=None, owner="nifty_bhav.py --missing-all", log=print):
     """Check every pending day (marked days left out) of one set. lock: already held by the caller (released by
     the caller), else taken here. Returns the set's summary row; never raises for one day or a busy lock."""
@@ -511,10 +525,12 @@ TABLE = [("underlying", "Underlying"), ("source", "Source"), ("checked", "Checke
 
 
 def table(rows):
-    """The --missing-all summary as fixed-width text lines."""
-    cells = [[h for _, h in TABLE]] + [[str(r[k]) for k, _ in TABLE] for r in rows]
-    width = [max(len(c[i]) for c in cells) for i in range(len(TABLE))]
-    return ["  ".join(c[i].ljust(width[i]) for i in range(len(TABLE))).rstrip() for c in cells]
+    """The --missing-all summary as fixed-width text lines. A Store column after Source only when a row has the
+    "store" key; without it the output is unchanged."""
+    cols = TABLE[:2] + ([("store", "Store")] if any("store" in r for r in rows) else []) + TABLE[2:]
+    cells = [[h for _, h in cols]] + [[str(r.get(k, "")) for k, _ in cols] for r in rows]
+    width = [max(len(c[i]) for c in cells) for i in range(len(cols))]
+    return ["  ".join(c[i].ljust(width[i]) for i in range(len(cols))).rstrip() for c in cells]
 
 
 # --- listing ------------------------------------------------------------------------------------

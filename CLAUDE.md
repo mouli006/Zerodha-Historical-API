@@ -33,7 +33,7 @@ A local Flask app ("Kite Backfill", one machine) that:
 - Wait for the bhavcopy (`WAIT_FOR_BHAV`, default ON; card switch, `--require-bhav`): `fno.bhav_gate` refuses an F&O start of today (yesterday before 09:00) until NSE/BSE published the bhavcopy, before lock / slot / folder; `download_day` "no_bhav" safety net. See docs/dev/fno_download.md.
 - `backfill/fno_expiry.py` (+ `nifty_daily.py --expiries`, offline): next expiries from the live stores' expiries_seen.csv, Kite = Dhan, moved-day reason, eve (yellow) / day (red) banner on both pages. See docs/dev/fno_expiry.md.
 - `nifty_bhav.py`: the F&O bhavcopy check and its exports. See docs/dev/fno_bhavcopy_check.md.
-- `nifty_bhav.py --missing-all` / `--review` / `--known-gap` / `--no-bhav` / `--reviewed-list`: check all four sets, reviewed days and "bhavcopy not published" marks (sidecar `bhav_review.json`; checks never changed). See docs/dev/fno_check_all_and_reviewed.md.
+- `nifty_bhav.py --missing-all` / `--review` / `--known-gap` / `--no-bhav` / `--reviewed-list`: check all four sets in both zero-volume stores, reviewed days and "bhavcopy not published" marks (sidecar `bhav_review.json`; checks never changed). See docs/dev/fno_check_all_and_reviewed.md.
 - `fno_redownload.py DATE --source --underlying [--only|--limit] [--apply]`: re-download a checked day's MISSING_IN_KITE contracts via `fno.redownload_contract` (dry run default; backup, lock, one check). See docs/dev/fno_redownload_missing.md.
 - `fno_store.py`: the F&O stores (move-raw, split-stores, derive-without, compare-variants, publish, clear, restore, import). See docs/dev/fno_store.md.
 - `cm_bhav.py`: the NSE equity bhavcopy store. See docs/dev/equity_bhavcopy.md.
